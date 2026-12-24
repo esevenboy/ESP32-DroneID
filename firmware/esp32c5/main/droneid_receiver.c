@@ -12,10 +12,33 @@
  *    stops it, falls back to ESP-SDR's own serve loop.
  *  - droneid_handle_command() handles the DroneID commands (DRONEID, ANT) and passes everything else to
  *    receiver.c's handle_command(). CFG commands are handled inside the running receiver and never get here.
+ *  - While receiver.c is compiled, esp_wifi_init() is renamed to droneid_wifi_init(), which first clears the Wi-Fi
+ *    settings that a previous firmware may have left in NVS (see below).
  */
 
+#include "esp_wifi.h"
+#include "nvs.h"
+
+/*
+ * The Wi-Fi driver loads its stored settings from the NVS namespace "nvs.net80211" in esp_wifi_init(), before
+ * receiver.c switches it to RAM storage. A board that ran another firmware before this one can carry settings that
+ * break the receiver: for example band_mode = 5 GHz only makes receiver.c's esp_wifi_set_channel(1, ...) fail with
+ * ESP_ERR_INVALID_ARG, and the board resets in a loop. The installers keep NVS (to keep the DroneID settings), so
+ * clear that namespace here; this firmware never uses stored Wi-Fi settings, and the "droneid" namespace is untouched.
+ */
+static esp_err_t droneid_wifi_init(const wifi_init_config_t *config) {
+	nvs_handle_t h;
+	if (nvs_open("nvs.net80211", NVS_READWRITE, &h) == ESP_OK) {
+		if (nvs_erase_all(h) == ESP_OK) nvs_commit(h);
+		nvs_close(h);
+	}
+	return esp_wifi_init(config);
+}
+
 #define burst_serial_serve droneid_serve
+#define esp_wifi_init droneid_wifi_init
 #include "families/c5_c6_c61/receiver.c"
+#undef esp_wifi_init
 #undef burst_serial_serve
 
 #include <math.h>

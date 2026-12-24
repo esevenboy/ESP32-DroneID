@@ -514,6 +514,10 @@ Notes:
 - Without `CFG SAVE`, changes are lost when power is removed.
 - Flash sectors endure tens of thousands of writes. Do not call `SAVE` in a loop; do it when the user asks for it.
 - The configuration is stored in the NVS namespace `droneid`, key `cfg`.
+- Installing or updating the firmware (web installer, or `idf.py flash` without an erase) keeps NVS. At every boot
+  the firmware clears the Wi-Fi driver's stored settings (namespace `nvs.net80211`), which a previous firmware may
+  have left behind: a stored 5 GHz-only band mode, for example, made the receiver fail at start-up and reset in a
+  loop. The `droneid` namespace is not touched.
 
 ### 6.6 Gain and AGC
 
