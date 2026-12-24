@@ -30,9 +30,11 @@ check the frame's own CRC-16 (see [docs/serial-protocol.md](docs/serial-protocol
 
 ## Install from the browser
 
-**[Web installer](https://esevenboy.github.io/ESP32-DroneID/)**: connect the board by USB, open the page in Chrome or
-Edge on a desktop computer, choose your board and press *Install*. No toolchain needed. The images are built by this
-repository's CI from the main branch.
+**[Web installer](https://esevenboy.github.io/ESP32-DroneID/)**: open the page in Chrome or Edge on a desktop
+computer, connect the board by USB, check the suggested board profile and press *Install*. The page writes and
+verifies the firmware (settings stored on the board are kept), resets the board and includes a monitor that lists
+the DroneID frames it receives. No toolchain needed; the images are built by this repository's CI from the main
+branch.
 
 ## Documentation
 
@@ -169,7 +171,7 @@ firmware/esp32c5/       ESP32-C5 project: DroneID application on top of ESP-SDR,
 firmware/esp32s3/       ESP32-S3 project: console firmware on top of NoModem's radio driver
 tools/                  host tools (client, multi-board detector, benchmark, S3 monitor, table generators)
 docs/                   format, protocol and architecture documentation
-web/                    web installer page (deployed to GitHub Pages by CI)
+web/                    web installer and monitor (deployed to GitHub Pages by CI, catalog by tools/make_web_manifest.py)
 third_party/esp-sdr/    ESPARGOS ESP-SDR (submodule, GPL-3.0-or-later)
 third_party/NoModem/    NoModem (submodule, AGPL-3.0)
 ```

@@ -1,84 +1,129 @@
-<!DOCTYPE html>
+<!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ESP32-DroneID web installer</title>
-  <script type="module" src="https://unpkg.com/tasmota-esp-web-tools@12.3.3/dist/web/install-button.js?module"></script>
-  <style>
-    :root { color-scheme: light dark; --accent: #0b7a75; }
-    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 2rem auto;
-           padding: 0 1rem; line-height: 1.5; }
-    h1 { margin-bottom: 0.2rem; }
-    .sub { margin-top: 0; opacity: 0.75; }
-    fieldset { border: 1px solid #8884; border-radius: 8px; padding: 0.8rem 1rem; }
-    label { display: block; padding: 0.35rem 0; cursor: pointer; }
-    label small { display: block; margin-left: 1.6rem; opacity: 0.7; }
-    .install { margin: 1.4rem 0; }
-    esp-web-install-button button[slot="activate"] { background: var(--accent); color: #fff; border: 0;
-           border-radius: 6px; padding: 0.7rem 1.4rem; font-size: 1rem; cursor: pointer; }
-    .note { border-left: 4px solid var(--accent); padding: 0.4rem 0.9rem; background: #8881; }
-    code { background: #8882; padding: 0 0.25rem; border-radius: 3px; }
-    footer { margin-top: 2.5rem; font-size: 0.85rem; opacity: 0.75; }
-  </style>
-</head>
-<body>
-  <h1>ESP32-DroneID</h1>
-  <p class="sub">Install the DJI DroneID receiver firmware on an ESP32 board from your browser.</p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ESP32-DroneID · firmware installer</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <img src="logo.svg" alt="ESP32-DroneID" />
+      <h1>ESP32-DroneID firmware installer</h1>
+    </header>
+    <p>
+      Install the DJI DroneID receiver on an ESP32-C5 or ESP32-S3 board over USB, then watch the received DroneID
+      frames right here. The firmware only receives: it never transmits.
+    </p>
+    <section>
+      <h2>Before connecting</h2>
+      <ol>
+        <li>Open this page in Chrome or Edge on a desktop computer (WebSerial support is required).</li>
+        <li>
+          Use the board's native USB port (on the ESP32-C5-DevKitC-1 and ESP32-S3-DevKitC-1, the port labelled
+          <code>USB</code>), unless your board only has a USB-UART bridge.
+        </li>
+        <li>If the connection fails, hold down the BOOT button on your board while plugging it in.</li>
+        <li>
+          On Linux, check
+          <a href="https://docs.platformio.org/en/latest/core/installation/udev-rules.html" target="_blank" rel="noopener noreferrer">udev rules / serial permissions</a>
+          if access is denied, and close any other program using the port.
+        </li>
+      </ol>
+      <p class="muted">
+        Installing replaces the bootloader, partition table and application. The settings stored on the board
+        (<code>CFG SAVE</code>) are kept.
+      </p>
+    </section>
 
-  <fieldset>
-    <legend>1. Choose your board</legend>
-    <label><input type="radio" name="board" value="c5-zero" checked> Waveshare ESP32-C5-Zero
-      <small>2.4 + 5.8 GHz. Uses the external antenna (IPEX connector) by default.</small></label>
-    <label><input type="radio" name="board" value="c5-devkitc"> Espressif ESP32-C5-DevKitC-1
-      <small>2.4 + 5.8 GHz. Connect the USB port labelled "USB" (not "UART").</small></label>
-    <label><input type="radio" name="board" value="s3"> ESP32-S3 board with native USB (e.g. ESP32-S3-DevKitC-1, "USB" port)
-      <small>2.4 GHz only.</small></label>
-    <label><input type="radio" name="board" value="s3-uart"> ESP32-S3 board with a USB-UART bridge (CH343, CP2102)
-      <small>2.4 GHz only. Console on UART0 at 921600 baud.</small></label>
-  </fieldset>
+    <section>
+      <h2>1. Connect your device</h2>
+      <p>Connect first to detect the chip and suggest the matching firmware.</p>
+      <div class="actions">
+        <button id="connect" disabled>Connect via WebSerial</button>
+        <button id="disconnect" class="secondary" disabled>Disconnect</button>
+      </div>
+      <dl>
+        <dt>Device</dt>
+        <dd id="device">Not connected</dd>
+      </dl>
+    </section>
 
-  <div class="install">
-    <p><strong>2. Connect the board by USB and press Install.</strong></p>
-    <esp-web-install-button id="installer" manifest="manifest-c5-zero.json">
-      <button slot="activate">Install</button>
-      <span slot="unsupported">Your browser does not support Web Serial. Use Chrome or Edge on a desktop computer.</span>
-      <span slot="not-allowed">Web Serial needs a secure (https) page.</span>
-    </esp-web-install-button>
-  </div>
+    <section>
+      <h2>2. Choose firmware and install</h2>
+      <label for="profile">Board / firmware profile</label>
+      <select id="profile" disabled>
+        <option value="">Choose firmware profile…</option>
+      </select>
+      <dl>
+        <dt>Firmware</dt>
+        <dd id="version">Loading…</dd>
+        <dt>Board notes</dt>
+        <dd id="notes">—</dd>
+      </dl>
+      <div class="actions"><button id="install" disabled>Install ESP32-DroneID firmware</button></div>
+      <div id="statusBanner">
+        <p id="status" role="status" aria-live="polite">Loading firmware catalog…</p>
+        <button id="dismissStatus" type="button" aria-label="Dismiss message" title="Dismiss message">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <progress id="progress" max="100" value="0" aria-label="Firmware write progress"></progress>
+    </section>
 
-  <div class="note">
-    <p><strong>Good to know</strong></p>
-    <ul>
-      <li>Works in Chrome and Edge on Windows, macOS, Linux and ChromeOS (Web Serial). Not on phones or in Firefox/Safari.</li>
-      <li>If the board is not detected, hold the <code>BOOT</code> button while plugging it in, then try again.</li>
-      <li>Installing writes a complete image: settings stored on the board (<code>CFG SAVE</code>) are reset to their defaults.</li>
-      <li>The ESP32-C5 receiver starts as soon as the board boots. After installing, the installer's
-        <em>Logs &amp; Console</em> shows the received DroneID frames (one hex line per frame).</li>
-      <li>The firmware only receives; it never transmits.</li>
-    </ul>
-  </div>
+    <section>
+      <h2>3. Watch DroneID detections</h2>
+      <p>
+        After installing (or with a board that already runs the firmware), open the monitor and select the board's
+        port. The ESP32-C5 receiver starts at power-up; every line in green is one DroneID frame with a valid CRC.
+      </p>
+      <div class="actions">
+        <button id="monitorOpen" disabled>Open monitor</button>
+        <button id="monitorClose" class="secondary" disabled>Close monitor</button>
+      </div>
+      <dl>
+        <dt>Receiver</dt>
+        <dd id="monitorInfo">Not connected</dd>
+      </dl>
+      <table id="drones" hidden>
+        <thead>
+          <tr><th>Drone (id4)</th><th>Frames</th><th>Types</th><th>Last seen</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <pre id="monitorLog" aria-live="off"></pre>
+      <p class="muted">
+        For applications, every line, command and setting is documented in the
+        <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/serial-protocol.md" target="_blank" rel="noopener noreferrer">serial protocol reference ↗</a>.
+      </p>
+    </section>
 
-  <p>Documentation: <a href="https://github.com/esevenboy/ESP32-DroneID#readme">README</a> ·
-    <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/serial-protocol.md">serial protocol</a> ·
-    <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/droneid-format.md">DroneID format</a></p>
+    <details>
+      <summary>Installation log</summary>
+      <pre id="log"></pre>
+    </details>
+    <details>
+      <summary>Open-source licenses</summary>
+      <p>
+        This installer uses <a href="https://github.com/espressif/esptool-js" target="_blank" rel="noopener noreferrer">esptool-js</a>
+        (<a href="vendor/LICENSE-esptool-js">Apache-2.0</a>), which bundles
+        <a href="vendor/LICENSE-pako">pako</a> (MIT and Zlib) and <a href="vendor/LICENSE-atob-lite">atob-lite</a> (MIT).
+        The firmware is GPL-3.0-or-later; ESP32-S3 images include NoModem's radio driver and are AGPL-3.0.
+      </p>
+    </details>
 
-  <footer>
-    Firmware <span id="version">built from the main branch</span>.
-    Based on <a href="https://github.com/ESPARGOS/esp-sdr">ESPARGOS ESP-SDR</a>; developed with AI assistance.
-    Licensed under GPL-3.0-or-later (ESP32-S3 images: AGPL-3.0, see the README).
-    Installer: <a href="https://github.com/Jason2866/esp-web-tools">ESP Web Tools</a>.
-  </footer>
+    <footer class="source-footer">
+      <nav aria-label="Source code">
+        <span>Source on GitHub</span>
+        <a href="https://github.com/esevenboy/ESP32-DroneID" target="_blank" rel="noopener noreferrer">ESP32-DroneID ↗</a>
+        <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/droneid-format.md" target="_blank" rel="noopener noreferrer">DroneID format ↗</a>
+        <a href="https://github.com/ESPARGOS/esp-sdr" target="_blank" rel="noopener noreferrer">ESPARGOS esp-sdr ↗</a>
+      </nav>
+      <p>Based on ESPARGOS ESP-SDR · developed with AI assistance</p>
+    </footer>
 
-  <script>
-    const installer = document.getElementById("installer");
-    for (const radio of document.querySelectorAll('input[name="board"]')) {
-      radio.addEventListener("change", () => installer.setAttribute("manifest", `manifest-${radio.value}.json`));
-    }
-    fetch("manifest-c5-zero.json").then(r => r.json()).then(m => {
-      document.getElementById("version").textContent = `version ${m.version}`;
-    }).catch(() => {});
-  </script>
-</body>
+    <script type="module" src="app.js"></script>
+  </body>
 </html>
