@@ -4,13 +4,20 @@
 
 A DJI DroneID receiver that runs entirely on a low-cost ESP32 board. The board captures raw I/Q samples with its own
 Wi-Fi radio, detects DroneID bursts, decodes them on the chip (OFDM demodulation, turbo decoding, CRC) and prints each
-frame on its USB serial port. No SDR, no PC-side DSP.
+frame on its USB serial port. No external SDR hardware, no PC-side DSP.
 
 - **ESP32-C5** (dual band): 2.4 GHz and 5.8 GHz, follows each drone's frequency hopping, several drones at once,
   configuration stored in flash, status LED. Supported boards: Waveshare ESP32-C5-Zero and Espressif ESP32-C5-DevKitC-1.
 - **ESP32-S3**: 2.4 GHz only, a simpler console firmware (any ESP32-S3 board with native USB or a USB-UART bridge).
 
 The firmware is **receive-only**: it never transmits.
+
+> **Based on [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr).** The ESP32-C5 firmware is built on top of
+> ESP-SDR, which turns the ESP32's Wi-Fi radio into an I/Q receiver; without it this project would not exist. See
+> [Credits](#credits).
+>
+> **Developed with AI assistance.** Large parts of the code and documentation of this project were written with the
+> help of AI tools, and then tested on real hardware with real drones. See [AI assistance](#ai-assistance).
 
 ```
 $ stty -F /dev/ttyACM0 raw -echo; cat /dev/ttyACM0
@@ -178,10 +185,25 @@ Receiving DroneID is passive: the board only listens. Laws on receiving and proc
 identifying aircraft, differ between countries; check yours before deploying a receiver. The encrypted part of O4
 frames is reported as received and is not decrypted.
 
-## Acknowledgements
+## Credits
 
-- [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr), which turns ESP32 chips into I/Q receivers.
+This project is based on **[ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr)** by the ESPARGOS project. ESP-SDR
+provides everything below the DroneID application on the ESP32-C5: radio bring-up, tuning, gain control and the I/Q
+capture itself, plus its serial command protocol. This repository uses it unmodified, as a git submodule
+(`third_party/esp-sdr`), and adds the DroneID receiver on top. The ESP32-S3 firmware uses the radio driver of
+[NoModem](https://github.com/jonathanmuller/NoModem), which is itself derived from ESP-SDR.
+
+Also thanks to:
+
 - [NoModem](https://github.com/jonathanmuller/NoModem), whose ESP32-S3 radio driver the S3 firmware uses.
 - N. Schiller et al., *Drone Security and the Mysterious Case of DJI's DroneID* (NDSS 2023), and the open-source
   DroneID decoders that documented the signal: [RUB-SysSec/DroneSecurity](https://github.com/RUB-SysSec/DroneSecurity),
   [proto17/dji_droneid](https://github.com/proto17/dji_droneid).
+
+## AI assistance
+
+This project was developed with the assistance of AI tools. AI was used to write and refactor much of the firmware,
+the host tools and the documentation, under the direction and review of the maintainer. All results reported here
+(detection rates, decoding, board behaviour) come from tests on real hardware with real drones, and the code is
+verified by building it in CI and by running it on the boards. As with any code, review it before relying on it,
+and please report any problem you find.
