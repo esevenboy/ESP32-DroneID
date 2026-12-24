@@ -1,6 +1,6 @@
-# esp32-droneid
+# ESP32-DroneID
 
-[![Build](https://github.com/esevenboy/esp32-droneid/actions/workflows/build.yml/badge.svg)](https://github.com/esevenboy/esp32-droneid/actions/workflows/build.yml)
+[![Build](https://github.com/esevenboy/ESP32-DroneID/actions/workflows/build.yml/badge.svg)](https://github.com/esevenboy/ESP32-DroneID/actions/workflows/build.yml)
 
 A DJI DroneID receiver that runs entirely on a low-cost ESP32 board. The board captures raw I/Q samples with its own
 Wi-Fi radio, detects DroneID bursts, decodes them on the chip (OFDM demodulation, turbo decoding, CRC) and prints each
@@ -27,6 +27,12 @@ a011494e4650dd7bbed25abce10947...
 
 Each line is one DroneID frame in hex. The firmware only outputs frames whose burst CRC-24A is valid; hosts also
 check the frame's own CRC-16 (see [docs/serial-protocol.md](docs/serial-protocol.md)).
+
+## Install from the browser
+
+**[Web installer](https://esevenboy.github.io/ESP32-DroneID/)**: connect the board by USB, open the page in Chrome or
+Edge on a desktop computer, choose your board and press *Install*. No toolchain needed. The images are built by this
+repository's CI from the main branch.
 
 ## Documentation
 
@@ -65,8 +71,8 @@ with position and serial number; their layout is documented in [docs/droneid-for
 The radio drivers are git submodules, so clone recursively:
 
 ```sh
-git clone --recursive https://github.com/esevenboy/esp32-droneid.git
-cd esp32-droneid
+git clone --recursive https://github.com/esevenboy/ESP32-DroneID.git
+cd ESP32-DroneID
 # or, in an existing clone:
 git submodule update --init --recursive
 ```
@@ -115,7 +121,8 @@ USB-Serial-JTAG), not the UART bridge.
 
 ### Prebuilt images
 
-Every push builds all variants on GitHub Actions; each run's artifacts include a merged image, flashed at offset 0:
+The easiest way is the [web installer](https://esevenboy.github.io/ESP32-DroneID/). Every push also builds all
+variants on GitHub Actions; each run's artifacts include a merged image, flashed at offset 0:
 
 ```sh
 esptool.py --chip esp32c5 -p /dev/ttyACM0 write_flash 0x0 droneid-c5-zero.bin    # or droneid-c5-devkitc.bin
@@ -162,6 +169,7 @@ firmware/esp32c5/       ESP32-C5 project: DroneID application on top of ESP-SDR,
 firmware/esp32s3/       ESP32-S3 project: console firmware on top of NoModem's radio driver
 tools/                  host tools (client, multi-board detector, benchmark, S3 monitor, table generators)
 docs/                   format, protocol and architecture documentation
+web/                    web installer page (deployed to GitHub Pages by CI)
 third_party/esp-sdr/    ESPARGOS ESP-SDR (submodule, GPL-3.0-or-later)
 third_party/NoModem/    NoModem (submodule, AGPL-3.0)
 ```

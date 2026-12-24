@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-DroneID web installer</title>
+  <script type="module" src="https://unpkg.com/tasmota-esp-web-tools@12.3.3/dist/web/install-button.js?module"></script>
+  <style>
+    :root { color-scheme: light dark; --accent: #0b7a75; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 2rem auto;
+           padding: 0 1rem; line-height: 1.5; }
+    h1 { margin-bottom: 0.2rem; }
+    .sub { margin-top: 0; opacity: 0.75; }
+    fieldset { border: 1px solid #8884; border-radius: 8px; padding: 0.8rem 1rem; }
+    label { display: block; padding: 0.35rem 0; cursor: pointer; }
+    label small { display: block; margin-left: 1.6rem; opacity: 0.7; }
+    .install { margin: 1.4rem 0; }
+    esp-web-install-button button[slot="activate"] { background: var(--accent); color: #fff; border: 0;
+           border-radius: 6px; padding: 0.7rem 1.4rem; font-size: 1rem; cursor: pointer; }
+    .note { border-left: 4px solid var(--accent); padding: 0.4rem 0.9rem; background: #8881; }
+    code { background: #8882; padding: 0 0.25rem; border-radius: 3px; }
+    footer { margin-top: 2.5rem; font-size: 0.85rem; opacity: 0.75; }
+  </style>
+</head>
+<body>
+  <h1>ESP32-DroneID</h1>
+  <p class="sub">Install the DJI DroneID receiver firmware on an ESP32 board from your browser.</p>
+
+  <fieldset>
+    <legend>1. Choose your board</legend>
+    <label><input type="radio" name="board" value="c5-zero" checked> Waveshare ESP32-C5-Zero
+      <small>2.4 + 5.8 GHz. Uses the external antenna (IPEX connector) by default.</small></label>
+    <label><input type="radio" name="board" value="c5-devkitc"> Espressif ESP32-C5-DevKitC-1
+      <small>2.4 + 5.8 GHz. Connect the USB port labelled "USB" (not "UART").</small></label>
+    <label><input type="radio" name="board" value="s3"> ESP32-S3 board with native USB (e.g. ESP32-S3-DevKitC-1, "USB" port)
+      <small>2.4 GHz only.</small></label>
+    <label><input type="radio" name="board" value="s3-uart"> ESP32-S3 board with a USB-UART bridge (CH343, CP2102)
+      <small>2.4 GHz only. Console on UART0 at 921600 baud.</small></label>
+  </fieldset>
+
+  <div class="install">
+    <p><strong>2. Connect the board by USB and press Install.</strong></p>
+    <esp-web-install-button id="installer" manifest="manifest-c5-zero.json">
+      <button slot="activate">Install</button>
+      <span slot="unsupported">Your browser does not support Web Serial. Use Chrome or Edge on a desktop computer.</span>
+      <span slot="not-allowed">Web Serial needs a secure (https) page.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="note">
+    <p><strong>Good to know</strong></p>
+    <ul>
+      <li>Works in Chrome and Edge on Windows, macOS, Linux and ChromeOS (Web Serial). Not on phones or in Firefox/Safari.</li>
+      <li>If the board is not detected, hold the <code>BOOT</code> button while plugging it in, then try again.</li>
+      <li>Installing writes a complete image: settings stored on the board (<code>CFG SAVE</code>) are reset to their defaults.</li>
+      <li>The ESP32-C5 receiver starts as soon as the board boots. After installing, the installer's
+        <em>Logs &amp; Console</em> shows the received DroneID frames (one hex line per frame).</li>
+      <li>The firmware only receives; it never transmits.</li>
+    </ul>
+  </div>
+
+  <p>Documentation: <a href="https://github.com/esevenboy/ESP32-DroneID#readme">README</a> ·
+    <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/serial-protocol.md">serial protocol</a> ·
+    <a href="https://github.com/esevenboy/ESP32-DroneID/blob/main/docs/droneid-format.md">DroneID format</a></p>
+
+  <footer>
+    Firmware <span id="version">built from the main branch</span>.
+    Based on <a href="https://github.com/ESPARGOS/esp-sdr">ESPARGOS ESP-SDR</a>; developed with AI assistance.
+    Licensed under GPL-3.0-or-later (ESP32-S3 images: AGPL-3.0, see the README).
+    Installer: <a href="https://github.com/Jason2866/esp-web-tools">ESP Web Tools</a>.
+  </footer>
+
+  <script>
+    const installer = document.getElementById("installer");
+    for (const radio of document.querySelectorAll('input[name="board"]')) {
+      radio.addEventListener("change", () => installer.setAttribute("manifest", `manifest-${radio.value}.json`));
+    }
+    fetch("manifest-c5-zero.json").then(r => r.json()).then(m => {
+      document.getElementById("version").textContent = `version ${m.version}`;
+    }).catch(() => {});
+  </script>
+</body>
+</html>

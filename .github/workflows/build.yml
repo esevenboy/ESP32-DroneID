@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds every firmware variant with the pinned ESP-IDF and publishes the images as artifacts.
+# Builds every firmware variant with the pinned ESP-IDF, publishes the images as artifacts and, on the main branch,
+# deploys the web installer (web/) with those images to GitHub Pages.
 name: Build
 
 on:
@@ -32,6 +33,11 @@ jobs:
             project: firmware/esp32s3
             target: esp32s3
             defaults: ""
+          - variant: s3-uart
+            project: firmware/esp32s3
+            target: esp32s3
+            defaults: ""
+            extra: "-D CONSOLE_UART=1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +69,7 @@ jobs:
             idf.py -B $B -D SDKCONFIG=$B/sdkconfig -D SDKCONFIG_DEFAULTS="${{ matrix.defaults }}" \
                    set-target ${{ matrix.target }} build
           else
-            idf.py -B $B -D SDKCONFIG=$B/sdkconfig set-target ${{ matrix.target }} build
+            idf.py -B $B -D SDKCONFIG=$B/sdkconfig ${{ matrix.extra }} set-target ${{ matrix.target }} build
           fi
           # Single image to flash at offset 0 (esptool write_flash 0x0 droneid-<variant>.bin)
           idf.py -B $B merge-bin -o droneid-${{ matrix.variant }}.bin
@@ -78,3 +84,54 @@ jobs:
             ${{ matrix.project }}/build/${{ matrix.variant }}/bootloader/bootloader.bin
             ${{ matrix.project }}/build/${{ matrix.variant }}/partition_table/partition-table.bin
             ${{ matrix.project }}/build/${{ matrix.variant }}/droneid_*.bin
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: droneid-*
+          path: artifacts
+
+      - name: Assemble the web installer
+        run: |
+          mkdir -p site
+          cp web/index.html site/
+          ver="$(git rev-parse --short HEAD)"
+          # variant  chip family  firmware version  board name
+          while read -r variant chip fw name; do
+            cp "$(find artifacts -name "droneid-$variant.bin" | head -n1)" "site/droneid-$variant.bin"
+            cat > "site/manifest-$variant.json" <<JSON
+          {
+            "name": "ESP32-DroneID (${name//_/ })",
+            "version": "$fw ($ver)",
+            "new_install_prompt_erase": true,
+            "builds": [
+              { "chipFamily": "$chip", "parts": [ { "path": "droneid-$variant.bin", "offset": 0 } ] }
+            ]
+          }
+          JSON
+          done <<LIST
+          c5-zero ESP32-C5 c5-1.0 Waveshare_ESP32-C5-Zero
+          c5-devkitc ESP32-C5 c5-1.0 ESP32-C5-DevKitC-1
+          s3 ESP32-S3 s3-1.0 ESP32-S3,_native_USB
+          s3-uart ESP32-S3 s3-1.0 ESP32-S3,_USB-UART_bridge
+          LIST
+          ls -l site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
