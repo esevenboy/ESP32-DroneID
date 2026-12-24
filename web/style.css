@@ -164,6 +164,12 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
+dd.ok {
+  color: var(--ok);
+}
+dd.bad {
+  color: var(--error);
+}
 #statusBanner {
   position: relative;
   padding-right: 44px;

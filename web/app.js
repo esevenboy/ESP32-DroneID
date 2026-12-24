@@ -15,6 +15,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let catalog = null;
 let port = null;
+let lastPortInfo = null; // USB IDs of the last board the installer talked to, for the monitor
 let transport = null;
 let loader = null;
 let busy = false;
@@ -46,6 +47,7 @@ function updateButtons() {
   $('install').disabled = busy || !loader || !$('profile').value;
   $('monitorOpen').disabled = busy || !!loader || monitorOpen || !serialSupported();
   $('monitorClose').disabled = !monitorOpen;
+  $('monitorReset').disabled = !monitorOpen;
 }
 
 window.addEventListener('beforeunload', (e) => {
@@ -139,6 +141,7 @@ async function closeLoader() {
       log(`Port close: ${e.message || e}\n`);
     }
   }
+  if (port) lastPortInfo = port.getInfo();
   port = null;
   $('device').textContent = 'Not connected';
   updateProfiles();
@@ -268,9 +271,18 @@ $('install').onclick = async () => {
     status(
       `Firmware installed and verified (${variant.label}). ` +
         (reset
-          ? 'The board has been reset: open the monitor below to see the detections.'
+          ? 'The board has been reset; the monitor below opens as soon as it is back.'
           : 'Release BOOT, then press RESET or unplug and reconnect the board.'),
     );
+    if (reset && lastPortInfo) {
+      monitor.drones.clear();
+      renderDrones();
+      $('monitorLog').textContent = '';
+      monitor.lines = 0;
+      monitor.reopen = true;
+      setMonitorState('Waiting for the board to restart…');
+      autoOpenMonitor(lastPortInfo, 15000); // after `busy` is cleared below
+    }
   } catch (e) {
     status(`Installation failed: ${e.message || e} Reconnect in BOOT mode and retry.`, true);
     await closeLoader();
@@ -283,7 +295,16 @@ $('install').onclick = async () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Monitor: reads the board's output lines, validates DroneID frames and summarises them per drone
 
-const monitor = { port: null, reader: null, drones: new Map(), lines: 0 };
+const monitor = {
+  port: null, // open monitor port
+  reader: null,
+  info: null, // USB IDs of the monitored board, to reconnect after a reset
+  identified: false, // the board answered CFG? / status
+  alive: false, // any firmware line received
+  reopen: false, // reconnect when the board comes back
+  drones: new Map(),
+  lines: 0,
+};
 const MONITOR_MAX_LINES = 400;
 
 // Frame CRC-16 (DJI): reflected polynomial 0x8408, initial value 0x3692, over bytes 0..L; stored little-endian.
@@ -348,7 +369,39 @@ function renderDrones() {
   $('drones').hidden = monitor.drones.size === 0;
 }
 
-function handleLine(raw) {
+// Known USB interfaces, to tell the user which port the monitor opened.
+const USB_NAMES = {
+  0x303a: 'ESP32 native USB (USB Serial/JTAG)',
+  0x1a86: 'WCH USB-UART bridge (CH34x)',
+  0x10c4: 'Silicon Labs USB-UART bridge (CP210x)',
+  0x0403: 'FTDI USB-UART bridge',
+};
+// Board names reported by the ESP32-C5 firmware in CFG ("board").
+const BOARD_NAMES = {
+  'waveshare-c5-zero': 'Waveshare ESP32-C5-Zero',
+  'esp32-c5-devkitc-1': 'Espressif ESP32-C5-DevKitC-1',
+  custom: 'ESP32-C5 (custom board)',
+};
+
+const hex4 = (n) => n.toString(16).toUpperCase().padStart(4, '0');
+
+function describePort(p) {
+  const { usbVendorId: vid, usbProductId: pid } = p.getInfo();
+  if (vid === undefined) return 'Serial port (not USB)';
+  return `${USB_NAMES[vid] ?? 'USB serial port'} · USB ${hex4(vid)}:${hex4(pid)}`;
+}
+
+const samePort = (p, info) =>
+  info && p.getInfo().usbVendorId === info.usbVendorId && p.getInfo().usbProductId === info.usbProductId;
+
+function setMonitorState(text, cls = '') {
+  $('monitorInfo').textContent = text;
+  $('monitorInfo').className = cls;
+}
+
+// Handles one output line. `first` marks the first line after the port was opened, which can start mid-line: it is
+// dropped silently unless it is recognised.
+function handleLine(raw, first = false) {
   const line = raw.trim();
   if (!line) return;
   const time = new Date().toLocaleTimeString();
@@ -357,35 +410,68 @@ function handleLine(raw) {
     const label = `${frame.kind} 0x${frame.type.toString(16).padStart(2, '0')}`;
     monitorLine(`${time}  ${frame.id4}  ${label}  ${frame.length} B  ${line}`, 'frame');
     countDrone(frame.id4, label);
+    boardAnswered();
   } else if (line.startsWith('EMPTY {')) {
     try {
       const j = JSON.parse(line.slice(6));
       monitorLine(`${time}  ${j.trk}  empty frame  ${j.ch_mhz} MHz  ${j.snr_db} dB`, 'frame');
       countDrone(j.trk, 'empty');
+      boardAnswered();
     } catch {
-      monitorLine(line, 'info');
+      if (!first) monitorLine(line, 'info');
     }
   } else if (line.startsWith('CFG {')) {
     try {
       const cfg = JSON.parse(line.slice(4));
-      $('monitorInfo').textContent =
-        `${cfg.fw}${cfg.board ? ' · ' + cfg.board : ''} · ${cfg.rx ? 'receiver running' : 'receiver stopped'} · ` +
-        `channels ${cfg.ch.join(', ')} MHz · antenna ${cfg.ant}`;
+      $('monitorBoard').textContent =
+        `${BOARD_NAMES[cfg.board] ?? 'ESP32-C5'} · firmware ${cfg.fw}`;
+      setMonitorState(
+        `${cfg.rx ? 'Receiving' : 'Stopped'} · channels ${cfg.ch.join(', ')} MHz · antenna ${cfg.ant} · ` +
+          'every DroneID frame received appears below',
+        'ok',
+      );
+      boardAnswered(true);
     } catch {
-      monitorLine(line, 'info');
+      if (!first) monitorLine(line, 'info');
     }
+  } else if (line.startsWith('OK status fw ')) {
+    // ESP32-S3 console: "OK status fw 1.0 freq 2429.500 gain 40 ...".
+    const words = line.split(/\s+/);
+    const value = (key) => words[words.indexOf(key) + 1];
+    $('monitorBoard').textContent = `ESP32-S3 · firmware s3-${value('fw')}`;
+    setMonitorState(
+      `Receiving · ${words.includes('freq') ? value('freq') + ' MHz' : ''} · every DroneID frame received appears below`,
+      'ok',
+    );
+    boardAnswered(true);
   } else if (/^BOOT \{/.test(line)) {
     try {
       const boot = JSON.parse(line.slice(5));
-      $('monitorInfo').textContent = `${boot.fw} · IDF ${boot.idf} · ${boot.sdr_init === 0 ? 'radio ready' : 'radio error'}`;
+      $('monitorBoard').textContent = `ESP32-S3 · firmware ${boot.fw}`;
+      boardAnswered();
     } catch {
-      monitorLine(line, 'info');
+      if (!first) monitorLine(line, 'info');
     }
+  } else if (/waiting for download/.test(line)) {
+    monitorLine(line, 'info');
+    setMonitorState(
+      'The board is in download mode (BOOT was held at power-up, or a flasher left it there). ' +
+        'Press "Reset board" to start the firmware.',
+      'bad',
+    );
+  } else if (/^rst:0x/.test(line)) {
+    monitorLine(`${time}  board restarted (${line})`, 'info');
   } else if (/^[0-9a-f]+$/.test(line)) {
-    monitorLine(`${time}  dropped line (truncated or bad CRC-16): ${line.slice(0, 40)}…`, 'bad');
-  } else {
+    if (!first) monitorLine(`${time}  dropped line (truncated or bad CRC-16): ${line.slice(0, 40)}…`, 'bad');
+  } else if (!first) {
     monitorLine(line, 'info');
   }
+}
+
+// Called on any line that comes from the running firmware; `identified` when it says which board it is.
+function boardAnswered(identified = false) {
+  monitor.alive = true;
+  if (identified) monitor.identified = true;
 }
 
 async function monitorWrite(text) {
@@ -397,75 +483,190 @@ async function monitorWrite(text) {
   }
 }
 
-async function readLines() {
+// Reads lines until the port is closed or lost. Returns true if the device went away (reset or unplugged).
+async function readLines(port) {
   const decoder = new TextDecoder();
   let pending = '';
-  let first = true; // the first line after opening the port can be cut
-  while (monitor.port?.readable) {
-    monitor.reader = monitor.port.readable.getReader();
-    try {
-      for (;;) {
-        const { value, done } = await monitor.reader.read();
-        if (done) break;
-        pending += decoder.decode(value, { stream: true });
-        let nl;
-        while ((nl = pending.indexOf('\n')) >= 0) {
-          const line = pending.slice(0, nl);
-          pending = pending.slice(nl + 1);
-          if (first) first = false;
-          else handleLine(line);
+  let first = true;
+  try {
+    while (monitor.port === port && port.readable) {
+      monitor.reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await monitor.reader.read();
+          if (done) break;
+          pending += decoder.decode(value, { stream: true });
+          let nl;
+          while ((nl = pending.indexOf('\n')) >= 0) {
+            handleLine(pending.slice(0, nl), first);
+            pending = pending.slice(nl + 1);
+            first = false;
+          }
         }
+      } finally {
+        monitor.reader?.releaseLock();
+        monitor.reader = null;
       }
-    } catch (e) {
-      if (monitor.port) monitorLine(`Read error: ${e.message || e}`, 'bad');
-    } finally {
-      monitor.reader?.releaseLock();
-      monitor.reader = null;
     }
-    if (!monitor.port) break;
+    return false;
+  } catch (e) {
+    return monitor.port === port; // a read error on an open monitor: the device was reset or unplugged
+  }
+}
+
+// Asks the firmware to identify itself: CFG? (ESP32-C5) and status (ESP32-S3; the C5 ignores lowercase lines).
+// Both are answered without stopping the receiver. A board that stays silent is usually still in download mode
+// (left there by a flasher, or BOOT held at power-up; the ROM prints nothing then), so it is reset once
+// automatically. If it still does not answer, the user is told what to check.
+async function identifyBoard(port, allowReset = true) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await sleep(attempt ? 1500 : 400);
+    if (monitor.port !== port || monitor.identified) return;
+    try {
+      await monitorWrite('CFG?\nstatus\n');
+    } catch {
+      return;
+    }
+  }
+  await sleep(1500);
+  if (monitor.port !== port || monitor.identified) return;
+  if (!monitor.alive && allowReset) {
+    monitorLine(`${new Date().toLocaleTimeString()}  no answer: resetting the board to start the firmware`, 'info');
+    setMonitorState('No answer; resetting the board…');
+    if (await resetBoard(port)) identifyBoard(port, false);
+    return;
+  }
+  setMonitorState(
+    monitor.alive
+      ? 'Receiving, but the board did not identify itself (older firmware?).'
+      : 'No answer from the firmware. Install it (step 2), or check that no other program is using this port.',
+    monitor.alive ? '' : 'bad',
+  );
+}
+
+// Chip reset with BOOT released (RTS asserted with DTR released, then RTS released: esptool's hard reset), so the
+// board starts the installed firmware. Returns false if the port is gone (startMonitor() then reconnects).
+async function resetBoard(port) {
+  const native = port.getInfo().usbVendorId === ESPRESSIF_VID;
+  try {
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+    await sleep(native ? 200 : 100);
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
     await sleep(100);
+    if (native) await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+  } catch {
+    return false;
+  }
+  monitor.identified = false;
+  monitor.alive = false;
+  $('monitorBoard').textContent = 'Asking the board…';
+  return true;
+}
+
+async function startMonitor(port) {
+  const native = port.getInfo().usbVendorId === ESPRESSIF_VID;
+  const variant = selectedVariant();
+  await port.open({ baudRate: native ? 115200 : variant?.monitor_baud ?? 921600 });
+  // Native USB Serial/JTAG: keep DTR asserted and RTS released (RTS without DTR resets the chip).
+  // USB-UART bridges: release both so that the auto-reset circuit leaves EN and BOOT alone.
+  await port.setSignals({ dataTerminalReady: native, requestToSend: false });
+  Object.assign(monitor, { port, info: port.getInfo(), identified: false, alive: false, reopen: false });
+  $('monitorPort').textContent = describePort(port);
+  $('monitorBoard').textContent = 'Asking the board…';
+  setMonitorState('Connected; waiting for the board to answer…');
+  updateButtons();
+  identifyBoard(port);
+  const lost = await readLines(port);
+  if (lost) {
+    try {
+      await port.close();
+    } catch {}
+    monitor.port = null;
+    monitor.reopen = true;
+    $('monitorBoard').textContent = '—';
+    setMonitorState('The board restarted or was unplugged; reconnecting as soon as it is back…');
+    updateButtons();
+    autoOpenMonitor(monitor.info, 20000);
+  }
+}
+
+// Opens the monitor on the first permitted port with the given USB IDs that appears within `timeoutMs`.
+// Used after an installation, after "Reset board" and when the board re-enumerates or is plugged back in.
+async function autoOpenMonitor(info, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await sleep(500); // first wait: lets a caller finish (e.g. the installer clears `busy`) and the port enumerate
+    if (monitor.port || busy || loader) return;
+    for (const p of await navigator.serial.getPorts()) {
+      if (!samePort(p, info)) continue;
+      try {
+        await startMonitor(p);
+        return;
+      } catch {
+        // not ready yet (still enumerating) or busy
+      }
+    }
+  }
+  if (!monitor.port && monitor.reopen) {
+    monitor.reopen = false;
+    setMonitorState('Board not found. Plug it in and press "Open monitor".', 'bad');
+    updateButtons();
   }
 }
 
 $('monitorOpen').onclick = async () => {
   try {
-    // Reuse the board if it is the only Espressif USB port this page has been granted, otherwise ask.
-    const granted = (await navigator.serial.getPorts()).filter((p) => p.getInfo().usbVendorId === ESPRESSIF_VID);
-    const selected = granted.length === 1 ? granted[0] : await navigator.serial.requestPort();
-    const native = selected.getInfo().usbVendorId === ESPRESSIF_VID;
-    const variant = selectedVariant();
-    await selected.open({ baudRate: native ? 115200 : variant?.monitor_baud ?? 921600 });
-    // Native USB-Serial-JTAG: keep DTR asserted and RTS released (RTS without DTR resets the chip).
-    // USB-UART bridges: release both so that the auto-reset circuit leaves EN and BOOT alone.
-    await selected.setSignals({ dataTerminalReady: native, requestToSend: false });
-    monitor.port = selected;
+    // The board used by the installer, or the only ESP32 port this page may use; otherwise ask.
+    const ports = await navigator.serial.getPorts();
+    const esp = ports.filter((p) => p.getInfo().usbVendorId === ESPRESSIF_VID);
+    const selected =
+      ports.find((p) => samePort(p, lastPortInfo)) ??
+      (esp.length === 1 ? esp[0] : await navigator.serial.requestPort());
     monitor.drones.clear();
     renderDrones();
     $('monitorLog').textContent = '';
     monitor.lines = 0;
-    $('monitorInfo').textContent = 'Connected; waiting for the board…';
-    updateButtons();
-    readLines();
-    await sleep(300);
-    await monitorWrite('CFG?\n'); // ESP32-C5: identification and settings (the receiver keeps running)
+    await startMonitor(selected);
   } catch (e) {
-    $('monitorInfo').textContent = `Cannot open the port: ${e.message || e}`;
+    if (e.name === 'NotFoundError') return; // dialog cancelled
     monitor.port = null;
+    setMonitorState(
+      `Cannot open the port: ${e.message || e}. Close other programs that use it (serial monitors, ` +
+        'other browser tabs) and try again.',
+      'bad',
+    );
     updateButtons();
+  }
+};
+
+$('monitorReset').onclick = async () => {
+  const port = monitor.port;
+  if (!port) return;
+  monitorLine(`${new Date().toLocaleTimeString()}  reset sent`, 'info');
+  if (await resetBoard(port)) {
+    setMonitorState('Board reset; waiting for the firmware…');
+    identifyBoard(port, false);
   }
 };
 
 $('monitorClose').onclick = async () => {
   const p = monitor.port;
   monitor.port = null;
+  monitor.reopen = false;
   try {
     await monitor.reader?.cancel();
   } catch {}
   try {
     await p?.close();
   } catch {}
-  $('monitorInfo').textContent = 'Not connected';
+  $('monitorPort').textContent = '—';
+  $('monitorBoard').textContent = '—';
+  setMonitorState('Not connected');
   updateButtons();
 };
+
+navigator.serial?.addEventListener('connect', (e) => {
+  if (monitor.reopen && samePort(e.target, monitor.info)) autoOpenMonitor(monitor.info, 5000);
+});
 
 loadCatalog();

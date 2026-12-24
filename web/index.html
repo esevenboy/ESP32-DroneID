@@ -76,14 +76,21 @@
     <section>
       <h2>3. Watch DroneID detections</h2>
       <p>
-        After installing (or with a board that already runs the firmware), open the monitor and select the board's
-        port. The ESP32-C5 receiver starts at power-up; every line in green is one DroneID frame with a valid CRC.
+        After an installation the monitor opens by itself. With a board that already runs the firmware, press
+        <em>Open monitor</em> (the browser asks for the port the first time). The monitor shows which port and board
+        it found, and reconnects by itself after a reset. The receiver starts at power-up and stays quiet until a
+        drone transmits; every line in green is one DroneID frame with a valid CRC.
       </p>
       <div class="actions">
         <button id="monitorOpen" disabled>Open monitor</button>
+        <button id="monitorReset" class="secondary" disabled>Reset board</button>
         <button id="monitorClose" class="secondary" disabled>Close monitor</button>
       </div>
       <dl>
+        <dt>Port</dt>
+        <dd id="monitorPort">—</dd>
+        <dt>Board</dt>
+        <dd id="monitorBoard">—</dd>
         <dt>Receiver</dt>
         <dd id="monitorInfo">Not connected</dd>
       </dl>
