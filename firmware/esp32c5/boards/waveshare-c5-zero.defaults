@@ -1,0 +1,2 @@
+# Waveshare ESP32-C5-Zero: antenna switch on GPIO26 (high = IPEX connector), WS2812 LED on GPIO27.
+CONFIG_DRONEID_BOARD_WAVESHARE_C5_ZERO=y

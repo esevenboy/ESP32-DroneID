@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# ESP-SDR transport options (UART bridge), used by its serial layer.
+rsource "../../../third_party/esp-sdr/main/Kconfig.projbuild"
+
+menu "DroneID receiver board"
+
+    choice DRONEID_BOARD
+        prompt "Board"
+        default DRONEID_BOARD_WAVESHARE_C5_ZERO
+        help
+            Hardware variant. It sets the defaults of the options below and the "board" field reported by CFG.
+
+        config DRONEID_BOARD_WAVESHARE_C5_ZERO
+            bool "Waveshare ESP32-C5-Zero"
+        config DRONEID_BOARD_ESP32_C5_DEVKITC_1
+            bool "Espressif ESP32-C5-DevKitC-1"
+        config DRONEID_BOARD_CUSTOM
+            bool "Custom board"
+    endchoice
+
+    config DRONEID_BOARD_NAME
+        string
+        default "waveshare-c5-zero" if DRONEID_BOARD_WAVESHARE_C5_ZERO
+        default "esp32-c5-devkitc-1" if DRONEID_BOARD_ESP32_C5_DEVKITC_1
+        default "custom"
+
+    config DRONEID_ANT_SWITCH_GPIO
+        int "Antenna switch control GPIO (-1: none)"
+        range -1 28
+        default 26 if DRONEID_BOARD_WAVESHARE_C5_ZERO
+        default -1
+        help
+            GPIO driving an RF switch between the on-board antenna (low) and an external antenna connector (high).
+            The Waveshare ESP32-C5-Zero has one on GPIO26 (IPEX connector when high). With -1 the ANT command and
+            the "ant" setting are accepted but have no effect.
+
+    config DRONEID_LED_GPIO
+        int "WS2812 status LED GPIO (-1: none)"
+        range -1 28
+        default 27
+        help
+            Addressable RGB LED (WS2812, GRB order): green while the receiver runs, an orange flash per packet.
+            Both supported boards have it on GPIO27.
+
+endmenu

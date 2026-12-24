@@ -1,0 +1,187 @@
+# esp32-droneid
+
+[![Build](https://github.com/esevenboy/esp32-droneid/actions/workflows/build.yml/badge.svg)](https://github.com/esevenboy/esp32-droneid/actions/workflows/build.yml)
+
+A DJI DroneID receiver that runs entirely on a low-cost ESP32 board. The board captures raw I/Q samples with its own
+Wi-Fi radio, detects DroneID bursts, decodes them on the chip (OFDM demodulation, turbo decoding, CRC) and prints each
+frame on its USB serial port. No SDR, no PC-side DSP.
+
+- **ESP32-C5** (dual band): 2.4 GHz and 5.8 GHz, follows each drone's frequency hopping, several drones at once,
+  configuration stored in flash, status LED. Supported boards: Waveshare ESP32-C5-Zero and Espressif ESP32-C5-DevKitC-1.
+- **ESP32-S3**: 2.4 GHz only, a simpler console firmware (any ESP32-S3 board with native USB or a USB-UART bridge).
+
+The firmware is **receive-only**: it never transmits.
+
+```
+$ stty -F /dev/ttyACM0 raw -echo; cat /dev/ttyACM0
+8010494e4650dd7bbed246230b2866ad4c1c6d001f2b436440793137f855ebe404b011ac45e4182b4282e4e5cf48ebd2ad19568f9bd07...
+a011494e4650dd7bbed25abce10947...
+```
+
+Each line is one DroneID frame in hex. The firmware only outputs frames whose burst CRC-24A is valid; hosts also
+check the frame's own CRC-16 (see [docs/serial-protocol.md](docs/serial-protocol.md)).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/droneid-format.md](docs/droneid-format.md) | **The DroneID signal and frame format in detail**: channels, timing and hopping, OFDM parameters, Zadoff-Chu symbols, scrambling, turbo code, CRC, and the field layout of legacy and OcuSync 4 (O4) frames |
+| [docs/serial-protocol.md](docs/serial-protocol.md) | Reference for application developers: how to detect the board over USB, every output line and packet format, all configuration commands and their JSON replies, multi-board operation; ESP32-S3 console commands |
+| [docs/architecture.md](docs/architecture.md) | How the firmware works: capture, detection, decoding, hop tracking, timing and memory budgets, porting notes |
+
+## Supported hardware
+
+| Variant | Board | Bands | Notes |
+|---|---|---|---|
+| `c5-zero` | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | 2.4 + 5.8 GHz | Antenna switch on GPIO26: the firmware selects the **IPEX connector** by default (`ANT INT` selects the ceramic antenna). WS2812 LED on GPIO27 |
+| `c5-devkitc` | [Espressif ESP32-C5-DevKitC-1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c5/esp32-c5-devkitc-1/user_guide.html) | 2.4 + 5.8 GHz | Module antenna (or U.FL on WROOM-1U modules). WS2812 LED on GPIO27 |
+| `s3` | Any ESP32-S3 board, e.g. ESP32-S3-DevKitC-1 | 2.4 GHz | Native USB port by default; UART0 console variant for boards with a CH343/CP2102 bridge |
+
+Other ESP32-C5 boards work with the `custom` board option (set the antenna switch and LED GPIOs, or -1 for none,
+in `idf.py menuconfig` → *DroneID receiver board*).
+
+What has been measured with real drones (DJI Mini 4 Pro and Mini 5 Pro, O4):
+
+- **ESP32-C5, one board:** decodes the drone on all 7 hop channels; once it locks on a drone it typically receives
+  50–95 % of the bursts (a burst every 640 ms), and tracks two drones at once. A burst is decoded in about 130 ms.
+- **Three ESP32-C5 boards together** ([tools/droneid_multi.py](tools/droneid_multi.py)): about 83 % of all the bursts
+  the drone emits, first detection within 1–4 s. See *Several boards at once* in
+  [docs/serial-protocol.md](docs/serial-protocol.md).
+- **ESP32-S3:** about 0.6 packets/s from one drone on 2.4 GHz.
+
+O4 drones encrypt the body of their frames; this project reports the frame as received (the 4-byte per-drone
+identifier and the frame type are in clear) and does not attempt any decryption. Older drones send unencrypted frames
+with position and serial number; their layout is documented in [docs/droneid-format.md](docs/droneid-format.md).
+
+## Getting the source
+
+The radio drivers are git submodules, so clone recursively:
+
+```sh
+git clone --recursive https://github.com/esevenboy/esp32-droneid.git
+cd esp32-droneid
+# or, in an existing clone:
+git submodule update --init --recursive
+```
+
+## Building
+
+### ESP-IDF
+
+The ESP32-C5 capture layer ([ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr)) is pinned to a specific ESP-IDF
+commit, and this project uses the same one for all variants:
+`25fe69f946311abdaf9ad56591f25fedbc20ac98` (ESP-IDF `master`, July 2026).
+
+```sh
+git clone https://github.com/espressif/esp-idf.git ~/esp/esp-idf-droneid
+cd ~/esp/esp-idf-droneid
+git checkout 25fe69f946311abdaf9ad56591f25fedbc20ac98
+git submodule update --init --recursive
+./install.sh esp32c5,esp32s3
+. ./export.sh            # in every new shell
+```
+
+The ESP32-S3 firmware also builds with ESP-IDF v5.5.x (it was validated on hardware with v5.5.2).
+
+### ESP32-C5
+
+Pick the board with an extra sdkconfig defaults file. Each variant gets its own build directory:
+
+```sh
+cd firmware/esp32c5
+
+# Waveshare ESP32-C5-Zero
+idf.py -B build/c5-zero -D SDKCONFIG=build/c5-zero/sdkconfig \
+       -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-c5-zero.defaults" \
+       set-target esp32c5 build
+idf.py -B build/c5-zero -p /dev/ttyACM0 flash
+
+# Espressif ESP32-C5-DevKitC-1
+idf.py -B build/c5-devkitc -D SDKCONFIG=build/c5-devkitc/sdkconfig \
+       -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/esp32-c5-devkitc-1.defaults" \
+       set-target esp32c5 build
+idf.py -B build/c5-devkitc -p /dev/ttyACM0 flash
+```
+
+Flashing keeps the configuration stored in NVS. On the DevKitC-1, connect the USB port labelled *USB* (native
+USB-Serial-JTAG), not the UART bridge.
+
+### Prebuilt images
+
+Every push builds all variants on GitHub Actions; each run's artifacts include a merged image, flashed at offset 0:
+
+```sh
+esptool.py --chip esp32c5 -p /dev/ttyACM0 write_flash 0x0 droneid-c5-zero.bin    # or droneid-c5-devkitc.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 droneid-s3.bin
+```
+
+Writing a merged image erases the stored configuration (it rewrites the NVS area); `idf.py flash` keeps it.
+
+### ESP32-S3
+
+```sh
+cd firmware/esp32s3
+idf.py -B build/s3 -D SDKCONFIG=build/s3/sdkconfig set-target esp32s3 build
+idf.py -B build/s3 -p /dev/ttyACM0 flash
+
+# Boards whose only USB port is a USB-UART bridge (console on UART0 at 921600 baud):
+idf.py -B build/s3-uart -D SDKCONFIG=build/s3-uart/sdkconfig -D CONSOLE_UART=1 set-target esp32s3 build
+```
+
+A post-link check fails the build if any transmit code of the radio driver ends up in the image.
+
+## Using it
+
+The ESP32-C5 receiver starts at power-up and needs no command. It enumerates as a USB CDC device (VID:PID
+`303a:1001`); identify it with `CFG?`, which answers with a JSON line containing `"fw":"c5-1.0"` and the board name.
+
+- **Quick look (Linux):** `stty -F /dev/ttyACM0 raw -echo; cat /dev/ttyACM0` (run `stty` again after every
+  reconnection; do not use `tail -f`, which never prints on a serial port).
+- **Reference client:** `python3 tools/droneid_client.py` finds the board, checks each frame's CRC-16 and prints its
+  type and drone identifier. `--cfg "ch=58 gain58=72" --save` changes and stores the configuration.
+- **Several boards:** `python3 tools/droneid_multi.py` drives every connected C5 at once with the recommended setup
+  and merges their packets; `--board-config` keeps each board's stored configuration instead.
+- **Applications:** everything needed to support the board in an app (Android over USB OTG, desktop) is in
+  [docs/serial-protocol.md](docs/serial-protocol.md).
+
+The host tools need Python 3 and `pyserial` (`pip install pyserial`); the table generators also need `numpy` and
+`scipy`.
+
+## Repository layout
+
+```
+components/droneid/     burst detector and decoder shared by both chips (+ generated tables)
+firmware/esp32c5/       ESP32-C5 project: DroneID application on top of ESP-SDR, board options
+firmware/esp32s3/       ESP32-S3 project: console firmware on top of NoModem's radio driver
+tools/                  host tools (client, multi-board detector, benchmark, S3 monitor, table generators)
+docs/                   format, protocol and architecture documentation
+third_party/esp-sdr/    ESPARGOS ESP-SDR (submodule, GPL-3.0-or-later)
+third_party/NoModem/    NoModem (submodule, AGPL-3.0)
+```
+
+The decoder tables in `components/droneid/droneid_dec_*.h` are generated: `python3 tools/gen_dec_tables.py -o
+components/droneid/droneid_dec_tables.h`, `python3 tools/gen_w4r.py` and `python3 tools/gen_r20.py`.
+
+## License
+
+This project is licensed under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)).
+
+The radio layers are third-party code used as unmodified submodules and keep their own licenses:
+[ESP-SDR](https://github.com/ESPARGOS/esp-sdr) (GPL-3.0-or-later), used by the ESP32-C5 firmware, and
+[NoModem](https://github.com/jonathanmuller/NoModem) (AGPL-3.0), whose radio driver is used by the ESP32-S3 firmware.
+ESP32-S3 firmware images therefore fall under the AGPL-3.0 as a whole. The ESP32-S3 FFT routine comes from
+[ESP-DSP](https://github.com/espressif/esp-dsp) (Apache-2.0).
+
+## Responsible use
+
+Receiving DroneID is passive: the board only listens. Laws on receiving and processing radio signals, and on
+identifying aircraft, differ between countries; check yours before deploying a receiver. The encrypted part of O4
+frames is reported as received and is not decrypted.
+
+## Acknowledgements
+
+- [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr), which turns ESP32 chips into I/Q receivers.
+- [NoModem](https://github.com/jonathanmuller/NoModem), whose ESP32-S3 radio driver the S3 firmware uses.
+- N. Schiller et al., *Drone Security and the Mysterious Case of DJI's DroneID* (NDSS 2023), and the open-source
+  DroneID decoders that documented the signal: [RUB-SysSec/DroneSecurity](https://github.com/RUB-SysSec/DroneSecurity),
+  [proto17/dji_droneid](https://github.com/proto17/dji_droneid).

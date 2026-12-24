@@ -1,0 +1,6 @@
+[submodule "third_party/esp-sdr"]
+	path = third_party/esp-sdr
+	url = https://github.com/ESPARGOS/esp-sdr
+[submodule "third_party/NoModem"]
+	path = third_party/NoModem
+	url = https://github.com/jonathanmuller/NoModem

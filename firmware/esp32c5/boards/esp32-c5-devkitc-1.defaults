@@ -1,0 +1,2 @@
+# Espressif ESP32-C5-DevKitC-1: no antenna switch, WS2812 LED on GPIO27.
+CONFIG_DRONEID_BOARD_ESP32_C5_DEVKITC_1=y

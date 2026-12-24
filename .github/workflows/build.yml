@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds every firmware variant with the pinned ESP-IDF and publishes the images as artifacts.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # ESP-IDF commit pinned by ESPARGOS ESP-SDR (see README.md).
+  IDF_REF: 25fe69f946311abdaf9ad56591f25fedbc20ac98
+  IDF_PATH: ${{ github.workspace }}/../esp-idf
+  IDF_TOOLS_PATH: ${{ github.workspace }}/../espressif
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: c5-zero
+            project: firmware/esp32c5
+            target: esp32c5
+            defaults: "sdkconfig.defaults;boards/waveshare-c5-zero.defaults"
+          - variant: c5-devkitc
+            project: firmware/esp32c5
+            target: esp32c5
+            defaults: "sdkconfig.defaults;boards/esp32-c5-devkitc-1.defaults"
+          - variant: s3
+            project: firmware/esp32s3
+            target: esp32s3
+            defaults: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache ESP-IDF and tools
+        id: idf-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.IDF_PATH }}
+            ${{ env.IDF_TOOLS_PATH }}
+          key: idf-${{ env.IDF_REF }}-${{ matrix.target }}-v1
+
+      - name: Install ESP-IDF
+        if: steps.idf-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --filter=blob:none https://github.com/espressif/esp-idf.git "$IDF_PATH"
+          git -C "$IDF_PATH" checkout "$IDF_REF"
+          git -C "$IDF_PATH" submodule update --init --recursive --jobs 8
+          "$IDF_PATH/install.sh" ${{ matrix.target }}
+
+      - name: Build
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd ${{ matrix.project }}
+          B=build/${{ matrix.variant }}
+          if [ -n "${{ matrix.defaults }}" ]; then
+            idf.py -B $B -D SDKCONFIG=$B/sdkconfig -D SDKCONFIG_DEFAULTS="${{ matrix.defaults }}" \
+                   set-target ${{ matrix.target }} build
+          else
+            idf.py -B $B -D SDKCONFIG=$B/sdkconfig set-target ${{ matrix.target }} build
+          fi
+          # Single image to flash at offset 0 (esptool write_flash 0x0 droneid-<variant>.bin)
+          idf.py -B $B merge-bin -o droneid-${{ matrix.variant }}.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droneid-${{ matrix.variant }}
+          path: |
+            ${{ matrix.project }}/build/${{ matrix.variant }}/droneid-${{ matrix.variant }}.bin
+            ${{ matrix.project }}/build/${{ matrix.variant }}/*.elf
+            ${{ matrix.project }}/build/${{ matrix.variant }}/flash_args
+            ${{ matrix.project }}/build/${{ matrix.variant }}/bootloader/bootloader.bin
+            ${{ matrix.project }}/build/${{ matrix.variant }}/partition_table/partition-table.bin
+            ${{ matrix.project }}/build/${{ matrix.variant }}/droneid_*.bin
