@@ -31,11 +31,31 @@
     </aside>
 
     <nav class="tabs" role="tablist" aria-label="Sections">
-      <button role="tab" id="tabInstall" aria-controls="panelInstall" aria-selected="true">1 · Install firmware</button>
-      <button role="tab" id="tabMonitor" aria-controls="panelMonitor" aria-selected="false">2 · Monitor &amp; configure</button>
+      <button role="tab" id="tabInstall" aria-controls="panelInstall" aria-selected="true">
+        <span class="tab-step">Step 1</span>
+        <span class="tab-title">⚡ Install firmware</span>
+        <span class="tab-desc">Flash the DroneID receiver onto your ESP32 over USB.</span>
+      </button>
+      <button role="tab" id="tabMonitor" aria-controls="panelMonitor" aria-selected="false">
+        <span class="tab-step">Step 2 <span class="pill">live</span></span>
+        <span class="tab-title">📡 Monitor &amp; tune the receiver</span>
+        <span class="tab-desc">
+          See the drones it detects and try settings on the fly: channels, tracking, gain, thresholds. Each change is
+          applied at once and the detection times are measured again.
+        </span>
+      </button>
     </nav>
 
     <div id="panelInstall" role="tabpanel" aria-labelledby="tabInstall">
+      <aside class="callout callout-monitor">
+        <div>
+          <strong>Firmware already installed?</strong>
+          <span class="muted">
+            Skip to the live monitor to watch detections and test receiver configurations without reflashing.
+          </span>
+        </div>
+        <a class="button" href="#monitor" id="gotoMonitor">Open the monitor →</a>
+      </aside>
       <section>
         <h2>Before connecting</h2>
         <ol>
@@ -90,7 +110,7 @@
           </button>
         </div>
         <progress id="progress" max="100" value="0" aria-label="Firmware write progress"></progress>
-        <p class="muted">After a successful installation the <em>Monitor &amp; configure</em> tab opens by itself.</p>
+        <p class="muted">After a successful installation the <em>Monitor &amp; tune</em> step opens by itself.</p>
       </section>
 
       <details>

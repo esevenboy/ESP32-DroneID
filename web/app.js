@@ -271,7 +271,7 @@ $('install').onclick = async () => {
     status(
       `Firmware installed and verified (${variant.label}). ` +
         (reset
-          ? 'The board has been reset; the Monitor & configure tab connects to it as soon as it is back.'
+          ? 'The board has been reset; the Monitor & tune step connects to it as soon as it is back.'
           : 'Release BOOT, then press RESET or unplug and reconnect the board.'),
     );
     if (reset && lastPortInfo) monitorAfterInstall();
@@ -301,6 +301,11 @@ function showTab(name) {
 $('tabInstall').onclick = () => showTab('install');
 $('tabMonitor').onclick = () => showTab('monitor');
 if (location.hash === '#monitor') showTab('monitor');
+$('gotoMonitor').onclick = (event) => {
+  event.preventDefault();
+  showTab('monitor');
+  $('tabMonitor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Monitor: reads the board's output lines, validates DroneID frames and summarises them per drone

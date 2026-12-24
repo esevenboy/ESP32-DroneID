@@ -16,6 +16,13 @@ frame on its USB serial port. No external SDR hardware, no PC-side DSP.
 
 The firmware is **receive-only**: it never transmits.
 
+<p align="center">
+  <a href="https://esevenboy.github.io/ESP32-DroneID/"><img src="https://img.shields.io/badge/%E2%9A%A1%20Install%20the%20firmware-in%20your%20browser-3d9bf0?style=for-the-badge" alt="Install the firmware in your browser" height="40"></a>
+  &nbsp;
+  <a href="https://esevenboy.github.io/ESP32-DroneID/#monitor"><img src="https://img.shields.io/badge/%F0%9F%93%A1%20Live%20monitor-try%20settings-4cc38a?style=for-the-badge" alt="Live monitor: try receiver settings" height="40"></a>
+</p>
+<p align="center"><sub>Chrome or Edge on a desktop computer · plug in your ESP32-C5 or ESP32-S3 over USB · no toolchain needed</sub></p>
+
 > **Based on [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr).** The ESP32-C5 firmware is built on top of
 > ESP-SDR, which turns the ESP32's Wi-Fi radio into an I/Q receiver; without it this project would not exist. See
 > [Credits](#credits).
@@ -64,7 +71,7 @@ Every packet as one JSON line, ready for pandas.
 **[Web installer](https://esevenboy.github.io/ESP32-DroneID/)**: open the page in Chrome or Edge on a desktop
 computer, connect the board by USB, check the suggested board profile and press *Install*. The page writes and
 verifies the firmware (settings stored on the board are kept), resets the board and includes a monitor that lists
-the DroneID frames it receives. Its *Monitor & configure* tab changes the receiver settings on the fly (channels,
+the DroneID frames it receives. Its *Monitor & tune* step changes the receiver settings on the fly (channels,
 tracking, search time, gain, thresholds) and shows the effect on the detection rate and timing. No toolchain needed;
 the images are built by this repository's CI from the main branch.
 
