@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" role="img" aria-labelledby="t d">
+  <title id="t">ESP32-DroneID</title>
+  <desc id="d">An ESP32 board with an external antenna receives the DroneID bursts of two quadcopters on the 2.4 and 5.8 GHz bands and prints the decoded frames.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1520"/>
+      <stop offset="1" stop-color="#0f2130"/>
+    </linearGradient>
+    <linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d3b52"/>
+      <stop offset="1" stop-color="#142a3b"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c9d4de"/>
+      <stop offset="1" stop-color="#8e9daa"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#3d9bf0" stroke-opacity=".07"/>
+    </pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <g id="drone">
+      <!-- generic quadcopter, seen from the front-top -->
+      <line x1="-46" y1="-6" x2="46" y2="-6" stroke="#dde6ef" stroke-width="5" stroke-linecap="round"/>
+      <line x1="-30" y1="6" x2="30" y2="6" stroke="#a6b4c2" stroke-width="4" stroke-linecap="round"/>
+      <rect x="-20" y="-14" width="40" height="22" rx="8" fill="#dde6ef"/>
+      <rect x="-9" y="6" width="18" height="10" rx="4" fill="#56697c"/>
+      <circle cx="0" cy="12" r="4" fill="#0b1520"/>
+      <g fill="#6cb6ff" fill-opacity=".85">
+        <ellipse cx="-46" cy="-12" rx="22" ry="3"/>
+        <ellipse cx="46" cy="-12" rx="22" ry="3"/>
+        <ellipse cx="-30" cy="0" rx="16" ry="2.4"/>
+        <ellipse cx="30" cy="0" rx="16" ry="2.4"/>
+      </g>
+      <rect x="-48" y="-12" width="4" height="8" fill="#a6b4c2"/>
+      <rect x="44" y="-12" width="4" height="8" fill="#a6b4c2"/>
+    </g>
+  </defs>
+
+  <rect width="960" height="410" rx="18" fill="url(#bg)"/>
+  <rect width="960" height="410" rx="18" fill="url(#grid)"/>
+
+  <!-- title -->
+  <text x="40" y="58" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="30" font-weight="700" fill="#dde6ef">ESP32-<tspan fill="#3d9bf0">DroneID</tspan></text>
+  <text x="40" y="86" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" fill="#a6b4c2">DJI DroneID receiver on a single ESP32: no SDR, no FPGA, receive-only</text>
+
+  <g transform="translate(0 50)">
+  <!-- ESP32 board -->
+  <g transform="translate(70 140)">
+    <line x1="150" y1="18" x2="150" y2="-38" stroke="#a6b4c2" stroke-width="5" stroke-linecap="round"/>
+    <rect x="143" y="-46" width="14" height="22" rx="4" fill="#56697c"/>
+    <circle cx="150" cy="-50" r="5" fill="#6cb6ff" filter="url(#glow)"/>
+    <rect x="0" y="16" width="190" height="130" rx="10" fill="url(#pcb)" stroke="#3d9bf0" stroke-opacity=".6"/>
+    <rect x="-14" y="58" width="22" height="34" rx="4" fill="#8e9daa"/>
+    <rect x="-10" y="64" width="14" height="22" rx="2" fill="#56697c"/>
+    <rect x="40" y="38" width="96" height="86" rx="6" fill="url(#shield)"/>
+    <text x="88" y="78" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#142a3b">ESP32</text>
+    <text x="88" y="98" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#1d3b52">C5 · S3</text>
+    <rect x="150" y="30" width="26" height="12" rx="2" fill="#0b1520" stroke="#56697c"/>
+    <circle cx="163" cy="120" r="7" fill="#4cc38a" filter="url(#glow)">
+      <animate attributeName="fill" values="#4cc38a;#4cc38a;#ff9d3a;#4cc38a" keyTimes="0;.8;.85;1" dur="2.56s" repeatCount="indefinite"/>
+    </circle>
+    <g fill="#c9a227">
+      <rect x="14" y="140" width="6" height="10"/><rect x="28" y="140" width="6" height="10"/><rect x="42" y="140" width="6" height="10"/>
+      <rect x="56" y="140" width="6" height="10"/><rect x="70" y="140" width="6" height="10"/><rect x="84" y="140" width="6" height="10"/>
+      <rect x="98" y="140" width="6" height="10"/><rect x="112" y="140" width="6" height="10"/><rect x="126" y="140" width="6" height="10"/>
+    </g>
+  </g>
+
+  <!-- incoming waves (towards the antenna) -->
+  <g fill="none" stroke="#3d9bf0" stroke-width="3" stroke-linecap="round" filter="url(#glow)">
+    <path d="M239.3 67 A30 30 0 0 1 239.3 113" opacity=".9">
+      <animate attributeName="opacity" values="0;.9;0" dur="1.6s" repeatCount="indefinite"/>
+    </path>
+    <path d="M250.9 53.2 A48 48 0 0 1 250.9 126.8" opacity=".6">
+      <animate attributeName="opacity" values="0;.7;0" dur="1.6s" begin=".27s" repeatCount="indefinite"/>
+    </path>
+    <path d="M262.4 39.4 A66 66 0 0 1 262.4 140.6" opacity=".4">
+      <animate attributeName="opacity" values="0;.5;0" dur="1.6s" begin=".53s" repeatCount="indefinite"/>
+    </path>
+  </g>
+
+  <!-- drones and their bursts -->
+  <g transform="translate(560 120)">
+    <use href="#drone"/>
+    <g fill="none" stroke="#6cb6ff" stroke-width="2" stroke-dasharray="4 6" opacity=".7">
+      <path d="M-70 10 Q-170 30 -270 -25"/>
+    </g>
+    <text x="0" y="-30" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#a6b4c2">2429.5 MHz</text>
+  </g>
+  <g transform="translate(790 150) scale(.82)">
+    <use href="#drone"/>
+    <g fill="none" stroke="#6cb6ff" stroke-width="2.4" stroke-dasharray="4 6" opacity=".6">
+      <path d="M-70 6 Q-330 30 -610 -61"/>
+    </g>
+    <text x="0" y="50" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" fill="#a6b4c2">5776.5 MHz</text>
+  </g>
+
+  <!-- burst timeline: one DroneID burst every 640 ms -->
+  <g transform="translate(470 252)" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" fill="#a6b4c2">
+    <line x1="0" y1="0" x2="440" y2="0" stroke="#2b3c4d" stroke-width="2"/>
+    <g fill="#3d9bf0">
+      <rect x="10" y="-14" width="8" height="14" rx="1"/>
+      <rect x="110" y="-14" width="8" height="14" rx="1"/>
+      <rect x="210" y="-14" width="8" height="14" rx="1"/>
+      <rect x="310" y="-14" width="8" height="14" rx="1"/>
+      <rect x="410" y="-14" width="8" height="14" rx="1"/>
+    </g>
+    <text x="440" y="18" text-anchor="end">one OFDM burst every 640 ms · hopping 2.4 / 5.8 GHz</text>
+  </g>
+
+  <!-- decoded output -->
+  <g transform="translate(40 318)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+    <rect x="0" y="-22" width="880" height="32" rx="8" fill="#08111a" stroke="#2b3c4d"/>
+    <text x="14" y="0" fill="#56697c">$</text>
+    <text x="30" y="0" fill="#4cc38a">8010494e4650<tspan fill="#ffcf5c">a9d9c827</tspan>2812e7f8d9cadd536d0033…</text>
+    <text x="866" y="0" text-anchor="end" fill="#a6b4c2">INFP 0x10 · id4 a9d9c827 · CRC ok</text>
+  </g>
+  </g>
+</svg>

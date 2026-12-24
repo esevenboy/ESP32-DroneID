@@ -1,5 +1,9 @@
 # ESP32-DroneID
 
+<p align="center">
+  <img src="docs/img/hero.svg" alt="An ESP32 board with an external antenna receives the DroneID bursts of two drones and prints the decoded frames" width="100%">
+</p>
+
 [![Build](https://github.com/esevenboy/ESP32-DroneID/actions/workflows/build.yml/badge.svg)](https://github.com/esevenboy/ESP32-DroneID/actions/workflows/build.yml)
 
 A DJI DroneID receiver that runs entirely on a low-cost ESP32 board. The board captures raw I/Q samples with its own
@@ -28,13 +32,41 @@ a011494e4650dd7bbed25abce10947...
 Each line is one DroneID frame in hex. The firmware only outputs frames whose burst CRC-24A is valid; hosts also
 check the frame's own CRC-16 (see [docs/serial-protocol.md](docs/serial-protocol.md)).
 
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Install from the browser
+
+**[esevenboy.github.io/ESP32-DroneID](https://esevenboy.github.io/ESP32-DroneID/)**
+
+Flash the firmware, then watch the detections and change the receiver settings live, from Chrome or Edge.
+
+</td>
+<td width="50%" valign="top">
+
+### 🐍 Process the data on your PC
+
+**[tools/droneid_client.py](tools/droneid_client.py)** · `pip install pyserial`
+
+```sh
+python3 tools/droneid_client.py --jsonl packets.jsonl
+```
+
+Every packet as one JSON line, ready for pandas.
+
+</td>
+</tr>
+</table>
+
 ## Install from the browser
 
 **[Web installer](https://esevenboy.github.io/ESP32-DroneID/)**: open the page in Chrome or Edge on a desktop
 computer, connect the board by USB, check the suggested board profile and press *Install*. The page writes and
 verifies the firmware (settings stored on the board are kept), resets the board and includes a monitor that lists
-the DroneID frames it receives. No toolchain needed; the images are built by this repository's CI from the main
-branch.
+the DroneID frames it receives. Its *Monitor & configure* tab changes the receiver settings on the fly (channels,
+tracking, search time, gain, thresholds) and shows the effect on the detection rate and timing. No toolchain needed;
+the images are built by this repository's CI from the main branch.
 
 ## Documentation
 
@@ -153,8 +185,18 @@ The ESP32-C5 receiver starts at power-up and needs no command. It enumerates as 
 
 - **Quick look (Linux):** `stty -F /dev/ttyACM0 raw -echo; cat /dev/ttyACM0` (run `stty` again after every
   reconnection; do not use `tail -f`, which never prints on a serial port).
-- **Reference client:** `python3 tools/droneid_client.py` finds the board, checks each frame's CRC-16 and prints its
-  type and drone identifier. `--cfg "ch=58 gain58=72" --save` changes and stores the configuration.
+- **Reference client and data logging:** `python3 tools/droneid_client.py` finds the board, checks each frame's
+  CRC-16 and prints its type and drone identifier. `--jsonl packets.jsonl` also writes every packet as one JSON
+  object per line (host time, drone `id4`, frame type, raw hex; with `--verbose` also channel, SNR and gain), the
+  starting point to process the data locally:
+
+  ```python
+  import pandas as pd
+  df = pd.read_json("packets.jsonl", lines=True, dtype={"id4": str})
+  print(df.groupby("id4").size())   # packets per drone
+  ```
+
+  `--cfg "ch=58 gain58=72" --save` changes and stores the configuration.
 - **Several boards:** `python3 tools/droneid_multi.py` drives every connected C5 at once with the recommended setup
   and merges their packets; `--board-config` keeps each board's stored configuration instead.
 - **Applications:** everything needed to support the board in an app (Android over USB OTG, desktop) is in
@@ -170,8 +212,8 @@ components/droneid/     burst detector and decoder shared by both chips (+ gener
 firmware/esp32c5/       ESP32-C5 project: DroneID application on top of ESP-SDR, board options
 firmware/esp32s3/       ESP32-S3 project: console firmware on top of NoModem's radio driver
 tools/                  host tools (client, multi-board detector, benchmark, S3 monitor, table generators)
-docs/                   format, protocol and architecture documentation
-web/                    web installer and monitor (deployed to GitHub Pages by CI, catalog by tools/make_web_manifest.py)
+docs/                   format, protocol and architecture documentation (images in docs/img/)
+web/                    web installer, monitor and live configuration (deployed to GitHub Pages by CI, catalog by tools/make_web_manifest.py)
 third_party/esp-sdr/    ESPARGOS ESP-SDR (submodule, GPL-3.0-or-later)
 third_party/NoModem/    NoModem (submodule, AGPL-3.0)
 ```
@@ -189,6 +231,9 @@ The radio layers are third-party code used as unmodified submodules and keep the
 ESP32-S3 firmware images therefore fall under the AGPL-3.0 as a whole. The ESP32-S3 FFT routine comes from
 [ESP-DSP](https://github.com/espressif/esp-dsp) (Apache-2.0).
 
+The ESPARGOS logo (`docs/img/espargos-logo.png`, copied from ESP-SDR) belongs to the ESPARGOS project and is shown
+only to credit it. The web installer bundles [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0).
+
 ## Responsible use
 
 Receiving DroneID is passive: the board only listens. Laws on receiving and processing radio signals, and on
@@ -196,6 +241,12 @@ identifying aircraft, differ between countries; check yours before deploying a r
 frames is reported as received and is not decrypted.
 
 ## Credits
+
+<p>
+  <a href="https://github.com/ESPARGOS/esp-sdr"><img src="docs/img/espargos-logo.png" alt="ESPARGOS" height="48"></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/jonathanmuller/NoModem"><img src="https://img.shields.io/badge/NoModem-LTE_on_an_ESP32--S3-1f6feb?style=for-the-badge" alt="NoModem" height="48"></a>
+</p>
 
 This project is based on **[ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr)** by the ESPARGOS project. ESP-SDR
 provides everything below the DroneID application on the ESP32-C5: radio bring-up, tuning, gain control and the I/Q
