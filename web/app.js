@@ -18,6 +18,7 @@ let port = null;
 let lastPortInfo = null; // USB IDs of the last board the installer talked to, for the monitor
 let transport = null;
 let loader = null;
+let flashMegabytes = Infinity; // flash size detected by the loader
 let busy = false;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -189,6 +190,7 @@ $('connect').onclick = async () => {
     status('Connecting to the bootloader…');
     await candidate.main();
     const flashSize = await candidate.detectFlashSize();
+    flashMegabytes = parseFloat(flashSize) * (/KB/i.test(flashSize) ? 1 / 1024 : 1) || Infinity;
     const mac = await candidate.chip.readMac(candidate);
     loader = candidate;
     $('device').textContent = `${loader.chip.CHIP_NAME} · ${flashSize} flash · ${mac} · ${native ? 'native USB' : 'USB-UART bridge'}`;
@@ -235,6 +237,10 @@ $('install').onclick = async () => {
   if (busy || !loader || !variant) return;
   if (variant.chip !== loader.chip.CHIP_NAME) {
     status(`This is ${variant.chip} firmware, but the connected chip is ${loader.chip.CHIP_NAME}.`, true);
+    return;
+  }
+  if (variant.min_flash_mb && flashMegabytes < variant.min_flash_mb) {
+    status(`This firmware needs ${variant.min_flash_mb} MB of flash; the board has ${flashMegabytes} MB.`, true);
     return;
   }
   busy = true;
@@ -319,6 +325,7 @@ const monitor = {
   reopen: false, // reconnect when the board comes back
   chip: null, // 'c5' or 's3' once identified
   cfg: null, // last CFG {…} reported by an ESP32-C5
+  fwinfo: null, // INFO {…} (management protocol, c5-1.1.0 and later): version and firmware slot
   waiter: null, // pending command: { expect: [prefixes], resolve }
   queue: Promise.resolve(), // serialises commands (one at a time, as the protocol recommends)
   lines: 0,
@@ -552,7 +559,12 @@ function handleLine(raw, first = false) {
     }
     monitor.cfg = cfg;
     monitor.chip = 'c5';
-    $('monitorBoard').textContent = `${BOARD_NAMES[cfg.board] ?? 'ESP32-C5'} · firmware ${cfg.fw}`;
+    showBoardName();
+    // c5-1.0 stops its receiver on unknown commands such as INFO?; later versions answer it while receiving.
+    if (!monitor.fwinfo && hasManagement(cfg.fw)) {
+      monitor.fwinfo = {};
+      monitorWrite('INFO?\n').catch(() => {});
+    }
     setMonitorState(
       `${cfg.rx ? 'Receiving' : 'Stopped (press Restart receiver)'} · ${cfg.ch.length} channel(s) · ` +
         `tracking ${cfg.track ? 'on' : 'off'} · antenna ${cfg.ant}`,
@@ -580,6 +592,12 @@ function handleLine(raw, first = false) {
       $('monitorBoard').textContent = `ESP32-S3 · firmware ${boot.fw}`;
       boardAnswered();
     }
+  } else if (line.startsWith('INFO {')) {
+    const info = parseTagged(line);
+    if (info) {
+      monitor.fwinfo = info;
+      showBoardName();
+    }
   } else if (line.startsWith('DRONEID {')) {
     monitorLine(`${time}  receiver started`, 'info');
   } else if (/waiting for download/.test(line)) {
@@ -602,6 +620,21 @@ function handleLine(raw, first = false) {
 function boardAnswered(identified = false) {
   monitor.alive = true;
   if (identified) monitor.identified = true;
+}
+
+// Firmware with the management protocol (INFO?, OTA, slots): c5-1.1.0 and later.
+function hasManagement(fw) {
+  const m = /^c5-(\d+)\.(\d+)/.exec(fw || '');
+  return !!m && (+m[1] > 1 || (+m[1] === 1 && +m[2] >= 1));
+}
+
+function showBoardName() {
+  const cfg = monitor.cfg || {};
+  const info = monitor.fwinfo || {};
+  $('monitorBoard').textContent =
+    `${BOARD_NAMES[cfg.board] ?? 'ESP32-C5'} · firmware ${cfg.fw}` +
+    (info.running ? ` · slot ${info.running}${info.state && info.state !== 'valid' ? ` (${info.state})` : ''}` : '') +
+    (info.mac ? ` · MAC ${info.mac}` : '');
 }
 
 async function monitorWrite(text) {
@@ -919,7 +952,7 @@ async function startMonitor(port) {
   // Native USB Serial/JTAG: keep DTR asserted and RTS released (RTS without DTR resets the chip).
   // USB-UART bridges: release both so that the auto-reset circuit leaves EN and BOOT alone.
   await port.setSignals({ dataTerminalReady: native, requestToSend: false });
-  Object.assign(monitor, { port, info: port.getInfo(), identified: false, alive: false, reopen: false, chip: null });
+  Object.assign(monitor, { port, info: port.getInfo(), identified: false, alive: false, reopen: false, chip: null, fwinfo: null });
   $('monitorPort').textContent = describePort(port);
   $('monitorBoard').textContent = 'Asking the board…';
   setMonitorState('Connected; waiting for the board to answer…');

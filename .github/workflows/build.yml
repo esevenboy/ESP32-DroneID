@@ -71,7 +71,8 @@ jobs:
           else
             idf.py -B $B -D SDKCONFIG=$B/sdkconfig ${{ matrix.extra }} set-target ${{ matrix.target }} build
           fi
-          # Single image to flash at offset 0 (esptool write_flash 0x0 droneid-<variant>.bin)
+          # Single image to flash at offset 0 (esptool write_flash 0x0 droneid-<variant>.bin). It fills the gaps with
+          # 0xFF, so it also erases the stored settings; the web installer writes the separate images instead.
           idf.py -B $B merge-bin -o droneid-${{ matrix.variant }}.bin
 
       - uses: actions/upload-artifact@v4
@@ -83,6 +84,7 @@ jobs:
             ${{ matrix.project }}/build/${{ matrix.variant }}/flash_args
             ${{ matrix.project }}/build/${{ matrix.variant }}/bootloader/bootloader.bin
             ${{ matrix.project }}/build/${{ matrix.variant }}/partition_table/partition-table.bin
+            ${{ matrix.project }}/build/${{ matrix.variant }}/ota_data_initial.bin
             ${{ matrix.project }}/build/${{ matrix.variant }}/droneid_*.bin
 
   pages:

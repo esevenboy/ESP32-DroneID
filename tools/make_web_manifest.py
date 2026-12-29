@@ -5,7 +5,7 @@
     make_web_manifest.py ARTIFACTS_DIR SITE_DIR --commit SHA
 
 ARTIFACTS_DIR holds one directory per variant, named droneid-<variant>, each with the ESP-IDF build outputs
-(flash_args, bootloader/bootloader.bin, partition_table/partition-table.bin, droneid_*.bin), as uploaded by CI.
+(flash_args and the images it lists: bootloader, partition table, otadata on the C5, application), as uploaded by CI.
 The images are copied to SITE_DIR/firmware/<variant>/ and listed with their flash offset, size and MD5 digest.
 Flashing the separate images (not a merged one) leaves the NVS partition, and so the stored settings, untouched.
 """
@@ -22,14 +22,16 @@ VARIANTS = {
         "label": "Waveshare ESP32-C5-Zero",
         "chip": "ESP32-C5",
         "usb": "any",
-        "fw": "c5-1.0",
+        "fw": "c5-1.1.0",
+        "min_flash_mb": 4,
         "notes": "2.4 + 5.8 GHz. External antenna (IPEX) selected by default; ANT INT switches to the ceramic one.",
     },
     "c5-devkitc": {
         "label": "Espressif ESP32-C5-DevKitC-1",
         "chip": "ESP32-C5",
         "usb": "any",
-        "fw": "c5-1.0",
+        "fw": "c5-1.1.0",
+        "min_flash_mb": 4,
         "notes": "2.4 + 5.8 GHz. Use the USB port labelled USB. No antenna switch.",
     },
     "s3": {

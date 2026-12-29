@@ -18,6 +18,12 @@ set(EXTRA_COMPONENT_DIRS "${REPO_ROOT}/components" "${ESP_SDR_DIR}/components/es
 # All dependencies are vendored as submodules; the component manager is not used.
 set(ENV{IDF_COMPONENT_MANAGER} "0")
 
+# Firmware version, reported by INFO? (management protocol) and CFG? ("fw": "c5-<version>"). A test build can
+# override it with -D PROJECT_VER=1.1.1-test.
+if(NOT DEFINED PROJECT_VER)
+    set(PROJECT_VER "1.1.0")
+endif()
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
 project(droneid_c5)

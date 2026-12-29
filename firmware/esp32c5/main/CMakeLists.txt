@@ -23,10 +23,14 @@ set(sdr_sources
 idf_component_register(SRCS "droneid_receiver.c" "c5_detect.c" "spectrum_stub.c" ${sdr_sources}
                        INCLUDE_DIRS "."
                        PRIV_INCLUDE_DIRS "${sdr}" "${sdr}/common" "${sdr}/targets/esp32c5" "${sdr}/diagnostics"
-                       REQUIRES droneid esp_driver_gpio esp_driver_rmt esp_driver_uart esp_driver_usb_serial_jtag
+                       REQUIRES droneid fwmgmt esp_driver_gpio esp_driver_rmt esp_driver_uart esp_driver_usb_serial_jtag
                                 esp_hw_support esp_phy esp_wifi esp_timer nvs_flash esp-dsp)
 
 target_compile_options(${COMPONENT_LIB} PRIVATE -O2)
+
+# Firmware version (PROJECT_VER of the project CMakeLists.txt): "fw" field of CFG and DRONEID is "c5-<version>".
+idf_build_get_property(project_ver PROJECT_VER)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE DID_VERSION="${project_ver}")
 
 # Version record reported by ESP-SDR's VERSION command: revision of this repository and build time.
 idf_build_get_property(python PYTHON)

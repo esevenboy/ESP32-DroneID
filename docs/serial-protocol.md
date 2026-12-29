@@ -4,7 +4,7 @@ Developer reference for applications that talk to the DroneID receiver firmware 
 apps and servers. It covers how to find and identify a board, how to read the DroneID packets it sends, and how to
 change and store its configuration.
 
-- [Part I](#part-i--esp32-c5-firmware) documents the **ESP32-C5 firmware** (release `c5-1.0`). This is the protocol
+- [Part I](#part-i--esp32-c5-firmware) documents the **ESP32-C5 firmware** (release `c5-1.1.0`). This is the protocol
   intended for applications.
 - [Part II](#part-ii--esp32-s3-firmware-console) documents the **ESP32-S3 firmware** console, a simpler,
   2.4 GHz-only, diagnostic-oriented interface.
@@ -18,6 +18,7 @@ Host tools in this repository that implement this protocol:
 |---|---|
 | [`tools/droneid_client.py`](../tools/droneid_client.py) | Reference client: finds and identifies a C5 board, optionally applies and saves a configuration, validates and prints packets |
 | [`tools/droneid_multi.py`](../tools/droneid_multi.py) | Runs several C5 boards at once as one combined detector |
+| [`tools/fleet.py`](../tools/fleet.py) | Manages several boards from a host: identification, OTA updates, firmware selection ([management-protocol.md](management-protocol.md)) |
 | [`tools/droneid_bench.py`](../tools/droneid_bench.py) | Benchmarks configurations on several C5 boards against the drone's burst cadence |
 | [`tools/s3_monitor.py`](../tools/s3_monitor.py) | Console monitor and logger for the S3 firmware |
 
@@ -99,7 +100,7 @@ The C5 uses its native USB Serial/JTAG controller. There is no USB-UART bridge a
 | Class | CDC-ACM (virtual serial port): interface 0 = communications (class 2), interface 1 = data (class 10, bulk IN/OUT, 64-byte packets). Interface 2 (class 255) is JTAG: leave it alone |
 | VID / PID | `0x303A` / `0x1001` (decimal 12346 / 4097) |
 | Manufacturer / product strings | `Espressif` / `USB JTAG/serial debug unit` |
-| USB serial number | The chip's MAC address, e.g. `38:44:BE:0D:44:C0`. Use it to tell boards apart |
+| USB serial number | The chip's MAC address, e.g. `38:44:be:12:34:56`. Use it to tell boards apart |
 | Baud rate, data bits, parity | Ignored (native USB). Any value works, e.g. 115200 8N1 |
 | Flow control | None |
 | Device name | Linux: `/dev/ttyACM*` (stable name: `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_<MAC>-if00`) · macOS: `/dev/cu.usbmodem*` · Windows: `COMx` |
@@ -162,7 +163,7 @@ Procedure:
 
 ```
 > CFG?
-< CFG {"fw":"c5-1.0","board":"waveshare-c5-zero","ch":[2414.5,2429.5,2444.5,2459.5,5756.5,5776.5,5796.5,5816.5],"agc":0,"gain24":70,"gain58":70,"agc_min":20,"agc_max":90,"gain_max_now":83,"gain":[70,70,70,70,70,70,70,70],"ant":"ext","led":40,"track":1,"out":"pkt","stat":0,"thr":6.0,"rho":35,"dec_blocks":135,"search_ms":4600,"search_caps":0,"rx":1}
+< CFG {"fw":"c5-1.1.0","board":"waveshare-c5-zero","ch":[2414.5,2429.5,2444.5,2459.5,5756.5,5776.5,5796.5,5816.5],"agc":0,"gain24":70,"gain58":70,"agc_min":20,"agc_max":90,"gain_max_now":83,"gain":[70,70,70,70,70,70,70,70],"ant":"ext","led":40,"track":1,"out":"pkt","stat":0,"thr":6.0,"rho":35,"dec_blocks":135,"search_ms":4600,"search_caps":0,"rx":1}
 ```
 
 **Latency.**
@@ -176,8 +177,11 @@ already know the board by its USB serial number (MAC), only query that one; othe
 firmware of this repository answers `CFG?` with an "unknown command" error and is otherwise unaffected
 ([Part II](#part-ii--esp32-s3-firmware-console)).
 
-**Version.** `fw` has the form `c5-<major>.<minor>`. Compare it to enable or disable features
-([§11](#11-compatibility)). The `board` field tells which hardware variant the firmware was built for
+**Version.** `fw` has the form `c5-<major>.<minor>.<patch>` (`c5-1.0` and earlier: `c5-<major>.<minor>`). Compare
+it to enable or disable features ([§11](#11-compatibility)). From `c5-1.1.0` the board also answers `INFO?`, the
+identification command common to every firmware of the project, with the version, the installed firmware slots and
+the MAC ([management-protocol.md](management-protocol.md)). Do not send `INFO?` to `c5-1.0`: as any unknown command,
+it stops that version's receiver. The `board` field tells which hardware variant the firmware was built for
 ([§6.2](#62-cfg-reply)).
 
 ## 4. Output from the board
@@ -457,7 +461,7 @@ CFG SAVE
 
 | Field | Type | Meaning |
 |---|---|---|
-| `fw` | string | Firmware version, `c5-<major>.<minor>` (`c5-1.0` for this release) |
+| `fw` | string | Firmware version, `c5-<major>.<minor>.<patch>` (`c5-1.1.0` for this release; `c5-1.0` before) |
 | `board` | string | Hardware variant the firmware was built for: `waveshare-c5-zero`, `esp32-c5-devkitc-1` or `custom` ([§6.7](#67-board-variants)) |
 | `ch` | number array | Enabled channels, in MHz (`5756.5`) |
 | `agc`, `gain24`, `gain58`, `agc_min`, `agc_max` | integer | As the keys |
@@ -471,7 +475,7 @@ CFG SAVE
 
 ### 6.3 Other commands
 
-**Applications should only send `CFG …` lines and, when needed, `DRONEID`.** The firmware is built on the ESPARGOS
+**Applications should only send `CFG …` lines and, when needed, `DRONEID`** (and the management commands below). The firmware is built on the ESPARGOS
 ESP-SDR receiver, which has its own low-level laboratory commands. Any other line that ESP-SDR accepts **stops the
 receiver** and leaves the board in low-level command mode until `DRONEID` is sent.
 
@@ -485,6 +489,8 @@ or `WORD (…`, and lines starting with the words `OK` or `ERR`.
 | `DRONEID PKT` \| `DRONEID ALL` | Same, and sets `out=pkt` / `out=all` | As above |
 | `DRONEID PKT <ms>` \| `DRONEID ALL <ms>` | Same, and sets `search_ms` (100..60000) | As above, or `ERR droneid_args` |
 | `ANT EXT` \| `ANT INT` \| `ANT?` | Antenna selection / query; equivalent to `CFG ant=` | `OK ANT EXT` / `OK ANT INT` |
+| `INFO?`, `PART?` | Firmware identification and slots. Served **without stopping** the receiver, like `CFG` | `INFO {…}`, `PART {…}` |
+| `OTA …`, `BOOT <slot>`, `REBOOT` | Firmware update over the serial line, firmware selection, restart. They stop the receiver | See [management-protocol.md](management-protocol.md) |
 
 Notes:
 
@@ -518,6 +524,9 @@ Notes:
   the firmware clears the Wi-Fi driver's stored settings (namespace `nvs.net80211`), which a previous firmware may
   have left behind: a stored 5 GHz-only band mode, for example, made the receiver fail at start-up and reset in a
   loop. The `droneid` namespace is not touched.
+- From `c5-1.1.0` the flash has two firmware slots (`ota_0`, `ota_1`) and needs 4 MB
+  ([management-protocol.md §1](management-protocol.md#1-flash-layout)). `nvs` is at the same address as before, so
+  the configuration stored by `c5-1.0` is kept when the board is upgraded.
 
 ### 6.6 Gain and AGC
 
@@ -633,7 +642,7 @@ the connection is gone.
 Sent when the receiver starts, with `out=all`.
 
 ```
-DRONEID {"fw":"c5-1.0","board":"waveshare-c5-zero","heap":31848,"search_ms":4600,"reset":1,"ant":"ext","led":1}
+DRONEID {"fw":"c5-1.1.0","board":"waveshare-c5-zero","heap":31848,"search_ms":4600,"reset":1,"ant":"ext","led":1}
 ```
 
 | Field | Meaning |
@@ -744,9 +753,14 @@ Why:
 | Multi-board strategies: 33 alternating runs of 60–120 s ([§8.1](#81-several-boards-at-once)) | More than one drone with several boards |
 | `search_caps=50` on 3 boards, sweep only, 3 channels each: 46–50 channel changes per 20 s (~0.42 s per channel) | Mini 4 Pro on the 8-channel firmware (the 7-channel cycle is the same, but not measured) |
 | 8 channels: `CFG ch=…`, `24`, `58`, `all`; the sweep passes through 2459.5 | |
+| Management protocol (`c5-1.1.0`): `INFO?` / `PART?` without stopping the receiver, OTA over USB, `BOOT`, rollback, rejected images ([management-protocol.md §4](management-protocol.md#4-verification-status)) | Web installer upgrade of a `c5-1.0` board to the two-slot layout |
 
 ## 11. Compatibility
 
+- **`c5-1.1.0`** adds the management protocol (`INFO?`, `PART?`, `OTA`, `BOOT`, `REBOOT`) and a new flash layout
+  with two firmware slots. Upgrading from `c5-1.0` needs one full installation (web installer, or
+  `tools/fleet.py flash`); later updates can go over the serial line. The DroneID protocol itself is unchanged, apart
+  from the three-part version in `fw`.
 - The first public release is **`c5-1.0`**.
 - It is protocol-compatible with the internal pre-release builds `c5-0.4` … `c5-0.9`, with one addition: the `board`
   field of the `CFG` reply and of the `DRONEID` header. Applications must ignore unknown fields and line types, so newer releases stay

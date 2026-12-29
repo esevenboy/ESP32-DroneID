@@ -36,7 +36,7 @@
 #include "nvs.h"
 #include <ctype.h>
 
-#define DID_FW "c5-1.0"
+#define DID_FW "c5-" DID_VERSION /* DID_VERSION: PROJECT_VER of the project */
 #define DID_BOARD CONFIG_DRONEID_BOARD_NAME /* "board" field of CFG: hardware variant built for */
 
 #define DID_RATE 2u                 /* capture divider: 20 MS/s */
@@ -818,6 +818,10 @@ static void droneid_run(char *line, size_t cap) {
 		if (st < 0 || (st > 0 && did_echo_line(line))) continue;
 		if (st > 0) {
 			const uint8_t led = did_c.led;
+			if (fwmgmt_is_query(line)) { /* INFO?, PART?: answered without stopping the receiver */
+				fwmgmt_command(line);
+				continue;
+			}
 			if (did_cfg_command(line, did_out)) {
 				if (did_c.led != led && !did_led_until) DID_LED_GREEN();
 				if (gain_code != did.gain[cur]) {

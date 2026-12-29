@@ -81,6 +81,7 @@ the images are built by this repository's CI from the main branch.
 |---|---|
 | [docs/droneid-format.md](docs/droneid-format.md) | **The DroneID signal and frame format in detail**: channels, timing and hopping, OFDM parameters, Zadoff-Chu symbols, scrambling, turbo code, CRC, and the field layout of legacy and OcuSync 4 (O4) frames |
 | [docs/serial-protocol.md](docs/serial-protocol.md) | Reference for application developers: how to detect the board over USB, every output line and packet format, all configuration commands and their JSON replies, multi-board operation; ESP32-S3 console commands |
+| [docs/management-protocol.md](docs/management-protocol.md) | Firmware management common to every firmware of the project: identification (`INFO?`), firmware slots, updates over the serial line (OTA) with rollback, firmware selection; for hosts that manage several boards |
 | [docs/architecture.md](docs/architecture.md) | How the firmware works: capture, detection, decoding, hop tracking, timing and memory budgets, porting notes |
 
 ## Supported hardware
@@ -90,6 +91,9 @@ the images are built by this repository's CI from the main branch.
 | `c5-zero` | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | 2.4 + 5.8 GHz | Antenna switch on GPIO26: the firmware selects the **IPEX connector** by default (`ANT INT` selects the ceramic antenna). WS2812 LED on GPIO27 |
 | `c5-devkitc` | [Espressif ESP32-C5-DevKitC-1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c5/esp32-c5-devkitc-1/user_guide.html) | 2.4 + 5.8 GHz | Module antenna (or U.FL on WROOM-1U modules). WS2812 LED on GPIO27 |
 | `s3` | Any ESP32-S3 board, e.g. ESP32-S3-DevKitC-1 | 2.4 GHz | Native USB port by default; UART0 console variant for boards with a CH343/CP2102 bridge |
+
+The ESP32-C5 firmware needs **4 MB of flash** or more (every ESP32-C5 module has at least 4 MB): it keeps two firmware
+slots for updates over USB ([docs/management-protocol.md](docs/management-protocol.md)).
 
 Other ESP32-C5 boards work with the `custom` board option (set the antenna switch and LED GPIOs, or -1 for none,
 in `idf.py menuconfig` → *DroneID receiver board*).
@@ -157,7 +161,8 @@ idf.py -B build/c5-devkitc -D SDKCONFIG=build/c5-devkitc/sdkconfig \
 idf.py -B build/c5-devkitc -p /dev/ttyACM0 flash
 ```
 
-Flashing keeps the configuration stored in NVS. On the DevKitC-1, connect the USB port labelled *USB* (native
+Flashing keeps the configuration stored in NVS. Version 1.1.0 changed the partition table (two OTA slots); boards
+running 1.0 need this full installation (or the web installer) once, and can then be updated over the serial line. On the DevKitC-1, connect the USB port labelled *USB* (native
 USB-Serial-JTAG), not the UART bridge.
 
 ### Prebuilt images
@@ -188,7 +193,7 @@ A post-link check fails the build if any transmit code of the radio driver ends 
 ## Using it
 
 The ESP32-C5 receiver starts at power-up and needs no command. It enumerates as a USB CDC device (VID:PID
-`303a:1001`); identify it with `CFG?`, which answers with a JSON line containing `"fw":"c5-1.0"` and the board name.
+`303a:1001`); identify it with `CFG?`, which answers with a JSON line containing `"fw":"c5-1.1.0"` and the board name.
 
 - **Quick look (Linux):** `stty -F /dev/ttyACM0 raw -echo; cat /dev/ttyACM0` (run `stty` again after every
   reconnection; do not use `tail -f`, which never prints on a serial port).
@@ -206,6 +211,13 @@ The ESP32-C5 receiver starts at power-up and needs no command. It enumerates as 
   `--cfg "ch=58 gain58=72" --save` changes and stores the configuration.
 - **Several boards:** `python3 tools/droneid_multi.py` drives every connected C5 at once with the recommended setup
   and merges their packets; `--board-config` keeps each board's stored configuration instead.
+- **A host managing several boards** (for example a Raspberry Pi with one board per USB port):
+  `python3 tools/fleet.py list` shows every board with its MAC, firmware, version and slots; `fleet.py ota <MAC>
+  droneid_c5.bin` updates a board over the serial line, without download mode, and checks that the new version runs
+  (a version that fails to start is rolled back by the bootloader); `fleet.py boot` switches between the two
+  installed firmwares and `fleet.py cfg` changes the settings. Same protocol for the future firmwares of the project
+  (FPV, Remote ID): [docs/management-protocol.md](docs/management-protocol.md). The application images are also on
+  the web installer site, e.g. `https://esevenboy.github.io/ESP32-DroneID/firmware/c5-zero/droneid_c5.bin`.
 - **Applications:** everything needed to support the board in an app (Android over USB OTG, desktop) is in
   [docs/serial-protocol.md](docs/serial-protocol.md).
 
@@ -216,9 +228,10 @@ The host tools need Python 3 and `pyserial` (`pip install pyserial`); the table 
 
 ```
 components/droneid/     burst detector and decoder shared by both chips (+ generated tables)
+components/fwmgmt/      firmware management over the serial line (INFO?, OTA, slots) and the common partition table
 firmware/esp32c5/       ESP32-C5 project: DroneID application on top of ESP-SDR, board options
 firmware/esp32s3/       ESP32-S3 project: console firmware on top of NoModem's radio driver
-tools/                  host tools (client, multi-board detector, benchmark, S3 monitor, table generators)
+tools/                  host tools (client, fleet manager, multi-board detector, benchmark, S3 monitor, table generators)
 docs/                   format, protocol and architecture documentation (images in docs/img/)
 web/                    web installer, monitor and live configuration (deployed to GitHub Pages by CI, catalog by tools/make_web_manifest.py)
 third_party/esp-sdr/    ESPARGOS ESP-SDR (submodule, GPL-3.0-or-later)
